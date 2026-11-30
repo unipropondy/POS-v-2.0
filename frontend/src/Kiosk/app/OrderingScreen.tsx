@@ -1613,6 +1613,83 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     }
   };
 
+  const getModifierGroupLimits = (mod: any, groupSize: number) => {
+    const minSel = Number(mod?.MinSelectionCount || 0);
+    const rawMax = Number(mod?.MaxSelectionCount || 0);
+    const multiselectFlag = Number(mod?.MultiselectAllow);
+    const isMulti = multiselectFlag === 1 ? rawMax !== 1 : rawMax > 1;
+    const maxSel = isMulti ? (rawMax > 0 ? rawMax : Math.max(groupSize, 1)) : 1;
+    const effectiveMin = groupSize > 0 ? Math.min(minSel, groupSize) : 0;
+    return { isMulti, minSel, maxSel, effectiveMin };
+  };
+
+  const toggleModifierWithLimits = (
+    mod: any,
+    prevIds: string[],
+    allMods: any[],
+  ): string[] => {
+    const id = String(mod.ModifierID || mod.ModifierId || "");
+    if (!id) return prevIds;
+
+    const groupKey = mod.ModifierGroupId ?? mod.ModifierGroupName ?? "default";
+    const groupMods = allMods.filter(
+      (m: any) => (m.ModifierGroupId ?? m.ModifierGroupName ?? "default") === groupKey,
+    );
+    const { isMulti, maxSel } = getModifierGroupLimits(mod, groupMods.length);
+    const isSelected = prevIds.includes(id);
+
+    if (isSelected) {
+      return prevIds.filter((x) => x !== id);
+    }
+
+    const groupModIds = new Set(
+      groupMods.map((m: any) => String(m.ModifierID || m.ModifierId || "")),
+    );
+    const currentGroupSelected = prevIds.filter((x) => groupModIds.has(x));
+
+    if (isMulti) {
+      if (currentGroupSelected.length >= maxSel) {
+        showErrorToast(
+          `You can select up to ${maxSel} option(s) for "${mod.ModifierGroupName || "Modifiers"}".`,
+        );
+        return prevIds;
+      }
+      return [...prevIds, id];
+    }
+
+    // Single-select: replace any other modifier in this group
+    return [...prevIds.filter((x) => !groupModIds.has(x)), id];
+  };
+
+  const validateModifierGroups = (
+    selectedIds: string[],
+    allMods: any[],
+  ): string | null => {
+    if (!Array.isArray(allMods) || allMods.length === 0) return null;
+    const groupsMap: Record<string, any[]> = {};
+    allMods.forEach((m: any) => {
+      const gKey = String(m.ModifierGroupId ?? m.ModifierGroupName ?? "default");
+      if (!groupsMap[gKey]) groupsMap[gKey] = [];
+      groupsMap[gKey].push(m);
+    });
+
+    for (const gKey of Object.keys(groupsMap)) {
+      const groupMods = groupsMap[gKey];
+      const firstMod = groupMods[0];
+      const { effectiveMin } = getModifierGroupLimits(firstMod, groupMods.length);
+      if (effectiveMin > 0) {
+        const groupIds = new Set(
+          groupMods.map((m: any) => String(m.ModifierID || m.ModifierId || "")),
+        );
+        const selectedCount = selectedIds.filter((id) => groupIds.has(id)).length;
+        if (selectedCount < effectiveMin) {
+          return `Please select at least ${effectiveMin} option(s) for "${firstMod?.ModifierGroupName || "Modifiers"}".`;
+        }
+      }
+    }
+    return null;
+  };
+
   const handleSelectComboOption = (
     groupId: string,
     option: any,
@@ -1620,21 +1697,26 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     maxSelect: number,
   ) => {
     setComboError(null);
+    const current = comboSelections[groupId] || [];
+    if (!current.includes(option.dishId) && isMulti && current.length >= maxSelect) {
+      showErrorToast(`You can select up to ${maxSelect} option(s) for this group.`);
+      return;
+    }
     setComboSelections((prev) => {
-      const current = prev[groupId] || [];
-      if (current.includes(option.dishId)) {
+      const prevCurrent = prev[groupId] || [];
+      if (prevCurrent.includes(option.dishId)) {
         return {
           ...prev,
-          [groupId]: current.filter((id) => id !== option.dishId),
+          [groupId]: prevCurrent.filter((id) => id !== option.dishId),
         };
       } else {
         if (isMulti) {
-          if (current.length >= maxSelect) {
+          if (prevCurrent.length >= maxSelect) {
             return prev;
           }
           return {
             ...prev,
-            [groupId]: [...current, option.dishId],
+            [groupId]: [...prevCurrent, option.dishId],
           };
         } else {
           return {
@@ -1646,11 +1728,10 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     });
   };
 
-  const handleToggleComboModifier = (modId: string) => {
+  const handleToggleComboModifier = (mod: any) => {
+    setComboError(null);
     setSelectedComboModifierIds((prev) =>
-      prev.includes(modId)
-        ? prev.filter((id) => id !== modId)
-        : [...prev, modId],
+      toggleModifierWithLimits(mod, prev, comboDishModifiers),
     );
   };
 
@@ -1689,11 +1770,13 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
   const handleAddComboToCart = () => {
     if (!comboConfig || !selectedDish) return;
 
-    // Validate minimum selections
+    // Validate minimum selections for combo groups
     for (const group of comboConfig.groups) {
       const selectedIds = comboSelections[group.comboGroupId] || [];
       const effectiveMin =
-        group.options && group.options.length > 0 ? group.minSelection : 0;
+        group.options && group.options.length > 0
+          ? Math.min(Number(group.minSelection || 0), group.options.length)
+          : 0;
       if (selectedIds.length < effectiveMin) {
         const missingCount = effectiveMin - selectedIds.length;
         const errMsg = `Please select ${missingCount} more item(s) for "${group.groupName}"`;
@@ -1701,6 +1784,17 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
         showErrorToast(errMsg);
         return;
       }
+    }
+
+    // Validate minimum selections for combo dish modifiers
+    const comboModErr = validateModifierGroups(
+      selectedComboModifierIds,
+      comboDishModifiers,
+    );
+    if (comboModErr) {
+      setComboError(comboModErr);
+      showErrorToast(comboModErr);
+      return;
     }
 
     // Build selected modifiers list
@@ -1933,6 +2027,12 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
 
   const addWithModifiers = () => {
     if (!selectedDish) return;
+
+    const modErr = validateModifierGroups(selectedModifierIds, modifiers);
+    if (modErr) {
+      showErrorToast(modErr);
+      return;
+    }
 
     const chosenMods = modifiers.filter((m) =>
       selectedModifierIds.includes(String(m.ModifierID || m.ModifierId)),
@@ -3718,6 +3818,13 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
 
                       {groupKeys.map((groupKey) => {
                         const groupItems = modGroups[groupKey];
+                        const firstMod = groupItems[0];
+                        const {
+                          isMulti,
+                          minSel,
+                          maxSel,
+                          effectiveMin,
+                        } = getModifierGroupLimits(firstMod, groupItems.length);
                         const getGroupIcon = (title: string) => {
                           const t = title.toLowerCase();
                           if (
@@ -3749,11 +3856,21 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                                   {groupKey}
                                 </Text>
                               </View>
-                              <Ionicons
-                                name="chevron-up"
-                                size={20}
-                                color="#ea580c"
-                              />
+                              <View style={styles.customizeOptionalBadge}>
+                                <Text style={styles.customizeOptionalText}>
+                                  {effectiveMin > 0
+                                    ? isMulti
+                                      ? effectiveMin === maxSel
+                                        ? `Select ${effectiveMin}`
+                                        : `Select ${effectiveMin} to ${maxSel}`
+                                      : `Select ${effectiveMin}`
+                                    : isMulti
+                                      ? Number(firstMod?.MaxSelectionCount || 0) > 0
+                                        ? `Optional (up to ${maxSel})`
+                                        : "Optional (Multi-select)"
+                                      : "Optional (Select 1)"}
+                                </Text>
+                              </View>
                             </View>
 
                             <View style={styles.customizeTilesGridContainer}>
@@ -3779,12 +3896,14 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                                     ]}
                                     onPress={() => {
                                       if (isComboActive) {
-                                        handleToggleComboModifier(id);
+                                        handleToggleComboModifier(item);
                                       } else {
                                         setSelectedModifierIds((prev) =>
-                                          prev.includes(id)
-                                            ? prev.filter((x) => x !== id)
-                                            : [...prev, id],
+                                          toggleModifierWithLimits(
+                                            item,
+                                            prev,
+                                            modifiers,
+                                          ),
                                         );
                                       }
                                     }}
@@ -3793,6 +3912,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                                     <View
                                       style={[
                                         styles.customizeTileCheckSquare,
+                                        !isMulti && { borderRadius: 12 },
                                         isSelected &&
                                           styles.customizeTileCheckSquareSelected,
                                       ]}
