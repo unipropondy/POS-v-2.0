@@ -113,7 +113,8 @@ export default function CustomerItemDetailsScreen() {
 
   const handleSelectOption = (groupId: string, optionDishId: string, isMulti: boolean, minSel: number, maxSel: number) => {
     const current = selections[groupId] || [];
-    if (isMulti) {
+    const allowMulti = isMulti && Number(maxSel) !== 1;
+    if (allowMulti) {
       if (current.includes(optionDishId)) {
         if (current.length > minSel) {
           setSelections({

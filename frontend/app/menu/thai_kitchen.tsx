@@ -1330,6 +1330,14 @@ export default function MenuScreen() {
       }
 
       if (delta > 0 && maxSelect > 0) {
+        if (maxSelect === 1) {
+          const next = { ...prev };
+          Object.keys(next).forEach((k) => {
+            if (k.endsWith(`_${gId}`)) delete next[k];
+          });
+          next[key] = 1;
+          return next;
+        }
         if (groupSelectedCount + delta > maxSelect) {
           showToast({ type: "error", message: `You can select at most ${maxSelect} items in ${group?.groupName}.` });
           return prev;
@@ -2243,7 +2251,7 @@ export default function MenuScreen() {
                               const key = `${m.ModifierID}_${gId}`;
                               const qty = selectedModifierQuantities[key] || 0;
                               const isSelected = qty > 0;
-                              const isDisabled = maxSelect > 0 && groupSelectedCount >= maxSelect && qty === 0;
+                              const isDisabled = maxSelect > 1 && groupSelectedCount >= maxSelect && qty === 0;
 
                               return (
                                 <TouchableOpacity

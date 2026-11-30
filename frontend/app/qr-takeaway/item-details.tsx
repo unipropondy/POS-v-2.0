@@ -1,23 +1,22 @@
-import React, { useState, useEffect } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Image,
   ActivityIndicator,
   Alert,
-  Platform,
+  Image,
   Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
   TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import { Theme } from "../../constants/theme";
-import { useMenuStore } from "../../stores/menuStore";
-import { useCartStore } from "../../stores/cartStore";
 import { API_URL } from "../../constants/Config";
-import { Ionicons } from "@expo/vector-icons";
+import { Theme } from "../../constants/theme";
+import { useCartStore } from "../../stores/cartStore";
+import { useMenuStore } from "../../stores/menuStore";
 
 import { isDishAvailableNow } from "../../utils/timeAvailabilityHelper";
 
@@ -36,7 +35,7 @@ export default function CustomerItemDetailsScreen() {
   const [comboConfig, setComboConfig] = useState<any>(null);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
-  
+
   // Custom states for Open Modifiers
   const [showOpenModModal, setShowOpenModModal] = useState(false);
   const [openModItem, setOpenModItem] = useState<any>(null);
@@ -44,12 +43,17 @@ export default function CustomerItemDetailsScreen() {
   const [openModPrice, setOpenModPrice] = useState("");
 
   useEffect(() => {
-    const selected = allDishes.find((d: any) => String(d.DishId) === String(dishId));
+    const selected = allDishes.find(
+      (d: any) => String(d.DishId) === String(dishId),
+    );
     if (selected) {
       const timeFrom = selected.AvailableTimeFrom || selected.availableTimeFrom;
       const timeTo = selected.AvailableTimeTo || selected.availableTimeTo;
       if (!isDishAvailableNow(timeFrom, timeTo)) {
-        Alert.alert("Item Unavailable", "This item is not available at this current time.");
+        Alert.alert(
+          "Item Unavailable",
+          "This item is not available at this current time.",
+        );
         setDish(null);
         setLoading(false);
         router.back();
@@ -57,7 +61,13 @@ export default function CustomerItemDetailsScreen() {
       }
       setDish(selected);
       fetchModifiers(selected.DishId);
-      const isCombo = selected.isCombo === true || String(selected.isCombo) === "1" || selected.isCombo === 1 || selected.IsCombo === true || String(selected.IsCombo) === "1" || selected.IsCombo === 1;
+      const isCombo =
+        selected.isCombo === true ||
+        String(selected.isCombo) === "1" ||
+        selected.isCombo === 1 ||
+        selected.IsCombo === true ||
+        String(selected.IsCombo) === "1" ||
+        selected.IsCombo === 1;
       if (isCombo) {
         fetchComboConfig(selected.DishId);
       }
@@ -76,8 +86,16 @@ export default function CustomerItemDetailsScreen() {
     } catch (err) {
       console.error("Error fetching modifiers:", err);
     } finally {
-      const selected = allDishes.find((d: any) => String(d.DishId) === String(dishId));
-      const isCombo = selected?.isCombo === true || String(selected?.isCombo) === "1" || selected?.isCombo === 1 || selected?.IsCombo === true || String(selected?.IsCombo) === "1" || selected?.IsCombo === 1;
+      const selected = allDishes.find(
+        (d: any) => String(d.DishId) === String(dishId),
+      );
+      const isCombo =
+        selected?.isCombo === true ||
+        String(selected?.isCombo) === "1" ||
+        selected?.isCombo === 1 ||
+        selected?.IsCombo === true ||
+        String(selected?.IsCombo) === "1" ||
+        selected?.IsCombo === 1;
       if (!isCombo) {
         setLoading(false);
       }
@@ -90,7 +108,7 @@ export default function CustomerItemDetailsScreen() {
       const payload = await res.json();
       if (payload.success && payload.data) {
         setComboConfig(payload.data);
-        
+
         // Initialize default selections
         const initialSelections: Record<string, string[]> = {};
         const rawGroups = payload.data.groups || [];
@@ -111,14 +129,21 @@ export default function CustomerItemDetailsScreen() {
     }
   };
 
-  const handleSelectOption = (groupId: string, optionDishId: string, isMulti: boolean, minSel: number, maxSel: number) => {
+  const handleSelectOption = (
+    groupId: string,
+    optionDishId: string,
+    isMulti: boolean,
+    minSel: number,
+    maxSel: number,
+  ) => {
     const current = selections[groupId] || [];
-    if (isMulti) {
+    const allowMulti = isMulti && Number(maxSel) !== 1;
+    if (allowMulti) {
       if (current.includes(optionDishId)) {
         if (current.length > minSel) {
           setSelections({
             ...selections,
-            [groupId]: current.filter(id => id !== optionDishId),
+            [groupId]: current.filter((id) => id !== optionDishId),
           });
         }
       } else {
@@ -138,11 +163,15 @@ export default function CustomerItemDetailsScreen() {
   };
 
   const handleToggleModifier = (mod: any) => {
-    const isSelected = selectedModifiers.some((m) => m.ModifierID === mod.ModifierID);
+    const isSelected = selectedModifiers.some(
+      (m) => m.ModifierID === mod.ModifierID,
+    );
 
     if (mod.isOpenModifier === 1 || mod.isOpenModifier === true) {
       if (isSelected) {
-        setSelectedModifiers(selectedModifiers.filter((m) => m.ModifierID !== mod.ModifierID));
+        setSelectedModifiers(
+          selectedModifiers.filter((m) => m.ModifierID !== mod.ModifierID),
+        );
       } else {
         setOpenModItem(mod);
         setOpenModName("");
@@ -157,22 +186,31 @@ export default function CustomerItemDetailsScreen() {
     const isMulti = Number(mod.MultiselectAllow) === 1 && maxSel > 1;
 
     // Get currently selected modifiers belonging to the same group
-    const currentGroupSelections = selectedModifiers.filter((m) => m.ModifierGroupId === groupId);
+    const currentGroupSelections = selectedModifiers.filter(
+      (m) => m.ModifierGroupId === groupId,
+    );
 
     if (isSelected) {
       // Always allow deselecting
-      setSelectedModifiers(selectedModifiers.filter((m) => m.ModifierID !== mod.ModifierID));
+      setSelectedModifiers(
+        selectedModifiers.filter((m) => m.ModifierID !== mod.ModifierID),
+      );
     } else {
       if (isMulti) {
         // Multi-select limit check
         if (currentGroupSelections.length < maxSel) {
           setSelectedModifiers([...selectedModifiers, mod]);
         } else {
-          Alert.alert("Selection Limit", `You can select up to ${maxSel} option(s) for "${mod.ModifierGroupName || "Modifiers"}".`);
+          Alert.alert(
+            "Selection Limit",
+            `You can select up to ${maxSel} option(s) for "${mod.ModifierGroupName || "Modifiers"}".`,
+          );
         }
       } else {
         // Single-select: Remove any other modifiers in this group, then add the new one
-        const otherGroupsMods = selectedModifiers.filter((m) => m.ModifierGroupId !== groupId);
+        const otherGroupsMods = selectedModifiers.filter(
+          (m) => m.ModifierGroupId !== groupId,
+        );
         setSelectedModifiers([...otherGroupsMods, mod]);
       }
     }
@@ -197,7 +235,7 @@ export default function CustomerItemDetailsScreen() {
       ModifierID: newId,
       Price: parsedPrice,
       ModifierName: name,
-      isOpenModifier: 0
+      isOpenModifier: 0,
     };
 
     // Add to UI modifiers list so it shows in the grid
@@ -206,16 +244,23 @@ export default function CustomerItemDetailsScreen() {
     const groupId = openModItem.ModifierGroupId;
     const maxSel = Number(openModItem.MaxSelectionCount) || 1;
     const isMulti = Number(openModItem.MultiselectAllow) === 1 && maxSel > 1;
-    const currentGroupSelections = selectedModifiers.filter((m) => m.ModifierGroupId === groupId);
+    const currentGroupSelections = selectedModifiers.filter(
+      (m) => m.ModifierGroupId === groupId,
+    );
 
     if (isMulti) {
       if (currentGroupSelections.length < maxSel) {
         setSelectedModifiers([...selectedModifiers, customMod]);
       } else {
-        Alert.alert("Selection Limit", `You can select up to ${maxSel} option(s) for "${openModItem.ModifierGroupName || "Modifiers"}".`);
+        Alert.alert(
+          "Selection Limit",
+          `You can select up to ${maxSel} option(s) for "${openModItem.ModifierGroupName || "Modifiers"}".`,
+        );
       }
     } else {
-      const otherGroupsMods = selectedModifiers.filter((m) => m.ModifierGroupId !== groupId);
+      const otherGroupsMods = selectedModifiers.filter(
+        (m) => m.ModifierGroupId !== groupId,
+      );
       setSelectedModifiers([...otherGroupsMods, customMod]);
     }
 
@@ -230,16 +275,19 @@ export default function CustomerItemDetailsScreen() {
     const basePrice = Number(dish.Price || 0);
     const modifiersPrice = selectedModifiers.reduce(
       (sum, mod) => sum + Number(mod.Price || 0),
-      0
+      0,
     );
 
     let comboSurcharge = 0;
     if (comboConfig && comboConfig.groups) {
       comboConfig.groups.forEach((group: any) => {
         const selectedIds = selections[group.comboGroupId] || [];
-        const selectedOptions = group.options?.filter((o: any) => selectedIds.includes(o.dishId)) || [];
+        const selectedOptions =
+          group.options?.filter((o: any) => selectedIds.includes(o.dishId)) ||
+          [];
         selectedOptions.forEach((opt: any) => {
-          comboSurcharge += Number(opt.surcharge || 0) + Number(opt.dishPrice || 0);
+          comboSurcharge +=
+            Number(opt.surcharge || 0) + Number(opt.dishPrice || 0);
         });
       });
     }
@@ -268,21 +316,24 @@ export default function CustomerItemDetailsScreen() {
       const groupNameLower = groupLabel.toLowerCase();
 
       // Only enforce for Beverage / Dessert groups
-      const isRequiredGroup = REQUIRED_GROUP_KEYWORDS.some((kw) => groupNameLower.includes(kw));
+      const isRequiredGroup = REQUIRED_GROUP_KEYWORDS.some((kw) =>
+        groupNameLower.includes(kw),
+      );
       if (!isRequiredGroup) continue;
 
       const maxSel = Number(firstMod?.MaxSelectionCount || 1);
       const isMulti = Number(firstMod?.MultiselectAllow) === 1 && maxSel > 1;
       const dbMinSel = Number(firstMod?.MinSelectionCount || 0);
-      const effectiveMinSel = dbMinSel > 0 ? dbMinSel : (!isMulti ? 1 : 0);
+      const effectiveMinSel = dbMinSel > 0 ? dbMinSel : !isMulti ? 1 : 0;
 
       if (effectiveMinSel > 0) {
         const selectedInGroup = selectedModifiers.filter(
-          (m) => (m.ModifierGroupId || m.ModifierGroupName || "default") === gId
+          (m) =>
+            (m.ModifierGroupId || m.ModifierGroupName || "default") === gId,
         ).length;
         if (selectedInGroup < effectiveMinSel) {
           setAlertMessage(
-            `Please select at least ${effectiveMinSel} option${effectiveMinSel > 1 ? "s" : ""} for "${groupLabel}".`
+            `Please select at least ${effectiveMinSel} option${effectiveMinSel > 1 ? "s" : ""} for "${groupLabel}".`,
           );
           return;
         }
@@ -295,7 +346,9 @@ export default function CustomerItemDetailsScreen() {
       isCombo = true;
       comboSelectionsList = comboConfig.groups.map((group: any) => {
         const selectedIds = selections[group.comboGroupId] || [];
-        const selectedOptions = group.options?.filter((o: any) => selectedIds.includes(o.dishId)) || [];
+        const selectedOptions =
+          group.options?.filter((o: any) => selectedIds.includes(o.dishId)) ||
+          [];
         return {
           groupId: group.comboGroupId,
           groupName: group.groupName,
@@ -313,9 +366,14 @@ export default function CustomerItemDetailsScreen() {
 
       for (const group of comboConfig.groups) {
         const selectedIds = selections[group.comboGroupId] || [];
-        const effectiveMin = group.options && group.options.length > 0 ? Math.min(group.minSelection, group.options.length) : 0;
+        const effectiveMin =
+          group.options && group.options.length > 0
+            ? Math.min(group.minSelection, group.options.length)
+            : 0;
         if (selectedIds.length < effectiveMin) {
-          setAlertMessage(`Please select at least ${effectiveMin} option(s) for "${group.groupName}".`);
+          setAlertMessage(
+            `Please select at least ${effectiveMin} option(s) for "${group.groupName}".`,
+          );
           return;
         }
       }
@@ -328,7 +386,9 @@ export default function CustomerItemDetailsScreen() {
           totalSelected += selectedIds.length;
         });
         if (totalSelected === 0) {
-          setAlertMessage("This combo has a free base price. You must select at least one option to add it to your cart.");
+          setAlertMessage(
+            "This combo has a free base price. You must select at least one option to add it to your cart.",
+          );
           return;
         }
       }
@@ -356,7 +416,10 @@ export default function CustomerItemDetailsScreen() {
     if (lineItemId) {
       router.back();
     } else {
-      Alert.alert("Error", "Could not add item to cart. Make sure your table is active.");
+      Alert.alert(
+        "Error",
+        "Could not add item to cart. Make sure your table is active.",
+      );
     }
   };
 
@@ -366,7 +429,9 @@ export default function CustomerItemDetailsScreen() {
     const cartItemData = {
       id: dish.DishId,
       name: dish.Name,
-      price: Number(dish.Price || 0) + selectedModifiers.reduce((sum, m) => sum + Number(m.Price || 0), 0),
+      price:
+        Number(dish.Price || 0) +
+        selectedModifiers.reduce((sum, m) => sum + Number(m.Price || 0), 0),
       basePrice: Number(dish.Price || 0),
       qty: quantity,
       isCombo: false,
@@ -384,7 +449,10 @@ export default function CustomerItemDetailsScreen() {
     if (lineItemId) {
       router.back();
     } else {
-      Alert.alert("Error", "Could not add item to cart. Make sure your table is active.");
+      Alert.alert(
+        "Error",
+        "Could not add item to cart. Make sure your table is active.",
+      );
     }
   };
 
@@ -421,7 +489,12 @@ export default function CustomerItemDetailsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={[styles.scrollContent, showSkipButton && { paddingBottom: 195 }]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          showSkipButton && { paddingBottom: 195 },
+        ]}
+      >
         {/* Cover Photo */}
         <View style={styles.imageContainer}>
           <Image
@@ -432,7 +505,10 @@ export default function CustomerItemDetailsScreen() {
             }}
             style={styles.coverImage}
           />
-          <TouchableOpacity style={styles.closeBtn} onPress={() => router.back()}>
+          <TouchableOpacity
+            style={styles.closeBtn}
+            onPress={() => router.back()}
+          >
             <Ionicons name="close" size={24} color="#0F172A" />
           </TouchableOpacity>
         </View>
@@ -440,66 +516,111 @@ export default function CustomerItemDetailsScreen() {
         {/* Dish description info */}
         <View style={styles.detailsCard}>
           <Text style={styles.dishName}>{dish.Name}</Text>
-          <Text style={styles.dishPrice}>${Number(dish.Price || 0).toFixed(2)}</Text>
+          <Text style={styles.dishPrice}>
+            ${Number(dish.Price || 0).toFixed(2)}
+          </Text>
           <Text style={styles.dishDesc}>
-            {dish.Description || "Delicious and freshly prepared based on our authentic traditional recipe."}
+            {dish.Description ||
+              "Delicious and freshly prepared based on our authentic traditional recipe."}
           </Text>
         </View>
 
         {/* Combo Selection Groups */}
-        {comboConfig && comboConfig.groups && comboConfig.groups.map((group: any) => {
-          const selectedIds = selections[group.comboGroupId] || [];
-          return (
-            <View key={group.comboGroupId} style={styles.modifierSection}>
-              <View style={styles.sectionHeaderRow}>
-                <Text style={[styles.sectionTitle, { paddingHorizontal: 0, paddingVertical: 0, borderBottomWidth: 0 }]}>{group.groupName}</Text>
-                <Text style={styles.selectionLimitsText}>
-                  {group.minSelection === group.maxSelection 
-                    ? `Select ${group.minSelection}` 
-                    : `Select ${group.minSelection} to ${group.maxSelection}`}
-                </Text>
-              </View>
-              
-              {/* Combo Options Grid (2 Columns) */}
-              <View style={styles.comboGridContainer}>
-                {group.options?.map((opt: any) => {
-                  const isSelected = selectedIds.includes(opt.dishId);
-                  return (
-                    <TouchableOpacity
-                      key={opt.dishId}
-                      style={[styles.comboGridItem, isSelected && styles.comboGridItemActive]}
-                      onPress={() => handleSelectOption(
-                        group.comboGroupId, 
-                        opt.dishId, 
-                        group.isMultiSelect, 
-                        group.minSelection, 
-                        group.maxSelection
-                      )}
-                    >
-                      <View style={styles.comboItemRow}>
-                        <Ionicons
-                          name={isSelected ? (group.isMultiSelect ? "checkbox" : "radio-button-on") : (group.isMultiSelect ? "square-outline" : "radio-button-off")}
-                          size={20}
-                          color={isSelected ? Theme.primary : "#94A3B8"}
-                          style={{ marginRight: 8 }}
-                        />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.comboItemName} numberOfLines={2}>{opt.name}</Text>
-                          <Text style={[styles.comboItemSurcharge, { color: Number(opt.surcharge) > 0 ? Theme.primary : "#64748B" }]}>
-                            {Number(opt.dishPrice || 0) > 0 
-                              ? `$${Number(opt.dishPrice).toFixed(2)}${Number(opt.surcharge) > 0 ? ` • +$${Number(opt.surcharge).toFixed(2)}` : ""}`
-                              : (Number(opt.surcharge) > 0 ? `+$${Number(opt.surcharge).toFixed(2)}` : "")
+        {comboConfig &&
+          comboConfig.groups &&
+          comboConfig.groups.map((group: any) => {
+            const selectedIds = selections[group.comboGroupId] || [];
+            return (
+              <View key={group.comboGroupId} style={styles.modifierSection}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      {
+                        paddingHorizontal: 0,
+                        paddingVertical: 0,
+                        borderBottomWidth: 0,
+                      },
+                    ]}
+                  >
+                    {group.groupName}
+                  </Text>
+                  <Text style={styles.selectionLimitsText}>
+                    {group.minSelection === group.maxSelection
+                      ? `Select ${group.minSelection}`
+                      : `Select ${group.minSelection} to ${group.maxSelection}`}
+                  </Text>
+                </View>
+
+                {/* Combo Options Grid (2 Columns) */}
+                <View style={styles.comboGridContainer}>
+                  {group.options?.map((opt: any) => {
+                    const isSelected = selectedIds.includes(opt.dishId);
+                    return (
+                      <TouchableOpacity
+                        key={opt.dishId}
+                        style={[
+                          styles.comboGridItem,
+                          isSelected && styles.comboGridItemActive,
+                        ]}
+                        onPress={() =>
+                          handleSelectOption(
+                            group.comboGroupId,
+                            opt.dishId,
+                            group.isMultiSelect,
+                            group.minSelection,
+                            group.maxSelection,
+                          )
+                        }
+                      >
+                        <View style={styles.comboItemRow}>
+                          <Ionicons
+                            name={
+                              isSelected
+                                ? group.isMultiSelect
+                                  ? "checkbox"
+                                  : "radio-button-on"
+                                : group.isMultiSelect
+                                  ? "square-outline"
+                                  : "radio-button-off"
                             }
-                          </Text>
+                            size={20}
+                            color={isSelected ? Theme.primary : "#94A3B8"}
+                            style={{ marginRight: 8 }}
+                          />
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={styles.comboItemName}
+                              numberOfLines={2}
+                            >
+                              {opt.name}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.comboItemSurcharge,
+                                {
+                                  color:
+                                    Number(opt.surcharge) > 0
+                                      ? Theme.primary
+                                      : "#64748B",
+                                },
+                              ]}
+                            >
+                              {Number(opt.dishPrice || 0) > 0
+                                ? `$${Number(opt.dishPrice).toFixed(2)}${Number(opt.surcharge) > 0 ? ` • +$${Number(opt.surcharge).toFixed(2)}` : ""}`
+                                : Number(opt.surcharge) > 0
+                                  ? `+$${Number(opt.surcharge).toFixed(2)}`
+                                  : ""}
+                            </Text>
+                          </View>
                         </View>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
-          );
-        })}
+            );
+          })}
 
         {/* Modifiers List */}
         {Object.keys(groupedModifiers).map((groupName) => {
@@ -507,42 +628,84 @@ export default function CustomerItemDetailsScreen() {
           const firstMod = groupItems[0];
           const minSel = firstMod ? Number(firstMod.MinSelectionCount || 0) : 0;
           const maxSel = firstMod ? Number(firstMod.MaxSelectionCount || 1) : 1;
-          const isMulti = firstMod ? (Number(firstMod.MultiselectAllow) === 1 && maxSel > 1) : false;
+          const isMulti = firstMod
+            ? Number(firstMod.MultiselectAllow) === 1 && maxSel > 1
+            : false;
 
           return (
             <View key={groupName} style={styles.modifierSection}>
               <View style={styles.sectionHeaderRow}>
-                <Text style={[styles.sectionTitle, { paddingHorizontal: 0, paddingVertical: 0, borderBottomWidth: 0 }]}>{groupName}</Text>
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    {
+                      paddingHorizontal: 0,
+                      paddingVertical: 0,
+                      borderBottomWidth: 0,
+                    },
+                  ]}
+                >
+                  {groupName}
+                </Text>
                 <Text style={styles.selectionLimitsText}>
-                  {isMulti 
-                    ? `Select up to ${maxSel}` 
-                    : `Select 1`}
+                  {isMulti ? `Select up to ${maxSel}` : `Select 1`}
                 </Text>
               </View>
-              
+
               <View style={styles.comboGridContainer}>
                 {groupItems.map((mod) => {
-                  const selectedMod = selectedModifiers.find((m) => m.ModifierID === mod.ModifierID);
+                  const selectedMod = selectedModifiers.find(
+                    (m) => m.ModifierID === mod.ModifierID,
+                  );
                   const isSelected = !!selectedMod;
-                  const displayPrice = selectedMod ? selectedMod.Price : mod.Price;
-                  const displayName = selectedMod ? selectedMod.ModifierName : mod.ModifierName;
+                  const displayPrice = selectedMod
+                    ? selectedMod.Price
+                    : mod.Price;
+                  const displayName = selectedMod
+                    ? selectedMod.ModifierName
+                    : mod.ModifierName;
                   return (
                     <TouchableOpacity
                       key={mod.ModifierID}
-                      style={[styles.comboGridItem, isSelected && styles.comboGridItemActive]}
+                      style={[
+                        styles.comboGridItem,
+                        isSelected && styles.comboGridItemActive,
+                      ]}
                       onPress={() => handleToggleModifier(mod)}
                     >
                       <View style={styles.comboItemRow}>
                         <Ionicons
-                          name={isSelected ? (isMulti ? "checkbox" : "radio-button-on") : (isMulti ? "square-outline" : "radio-button-off")}
+                          name={
+                            isSelected
+                              ? isMulti
+                                ? "checkbox"
+                                : "radio-button-on"
+                              : isMulti
+                                ? "square-outline"
+                                : "radio-button-off"
+                          }
                           size={20}
                           color={isSelected ? Theme.primary : "#94A3B8"}
                           style={{ marginRight: 8 }}
                         />
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.comboItemName} numberOfLines={2}>{displayName}</Text>
-                          <Text style={[styles.comboItemSurcharge, { color: Number(displayPrice) > 0 ? Theme.primary : "#64748B" }]}>
-                            {Number(displayPrice) > 0 ? `+$${Number(displayPrice).toFixed(2)}` : ""}
+                          <Text style={styles.comboItemName} numberOfLines={2}>
+                            {displayName}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.comboItemSurcharge,
+                              {
+                                color:
+                                  Number(displayPrice) > 0
+                                    ? Theme.primary
+                                    : "#64748B",
+                              },
+                            ]}
+                          >
+                            {Number(displayPrice) > 0
+                              ? `+$${Number(displayPrice).toFixed(2)}`
+                              : ""}
                           </Text>
                         </View>
                       </View>
@@ -556,8 +719,24 @@ export default function CustomerItemDetailsScreen() {
       </ScrollView>
 
       {/* Footer checkout/quantity actions */}
-      <View style={[styles.footer, showSkipButton && { flexDirection: "column", gap: 12, paddingBottom: 24 }]}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+      <View
+        style={[
+          styles.footer,
+          showSkipButton && {
+            flexDirection: "column",
+            gap: 12,
+            paddingBottom: 24,
+          },
+        ]}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            width: "100%",
+          }}
+        >
           <View style={styles.quantityContainer}>
             <TouchableOpacity
               style={styles.qtyBtn}
@@ -566,14 +745,22 @@ export default function CustomerItemDetailsScreen() {
               <Ionicons name="remove" size={20} color="#0F172A" />
             </TouchableOpacity>
             <Text style={styles.qtyText}>{quantity}</Text>
-            <TouchableOpacity style={styles.qtyBtn} onPress={() => setQuantity(quantity + 1)}>
+            <TouchableOpacity
+              style={styles.qtyBtn}
+              onPress={() => setQuantity(quantity + 1)}
+            >
               <Ionicons name="add" size={20} color="#0F172A" />
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.addToCartBtn} onPress={handleAddToCart}>
+          <TouchableOpacity
+            style={styles.addToCartBtn}
+            onPress={handleAddToCart}
+          >
             <Text style={styles.addToCartText}>Add to Cart</Text>
-            <Text style={styles.addToCartPrice}>${calculateTotalPrice().toFixed(2)}</Text>
+            <Text style={styles.addToCartPrice}>
+              ${calculateTotalPrice().toFixed(2)}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -591,7 +778,9 @@ export default function CustomerItemDetailsScreen() {
             onPress={handleAddDirectly}
             activeOpacity={0.7}
           >
-            <Text style={{ color: "#475569", fontWeight: "bold", fontSize: 15 }}>
+            <Text
+              style={{ color: "#475569", fontWeight: "bold", fontSize: 15 }}
+            >
               Add Base Combo Directly (Skip Selections)
             </Text>
           </TouchableOpacity>
@@ -603,11 +792,18 @@ export default function CustomerItemDetailsScreen() {
         <View style={styles.alertOverlay}>
           <View style={styles.alertBox}>
             <View style={styles.alertIconBg}>
-              <Ionicons name="warning-outline" size={28} color={Theme.primary} />
+              <Ionicons
+                name="warning-outline"
+                size={28}
+                color={Theme.primary}
+              />
             </View>
             <Text style={styles.alertTitle}>Selection Required</Text>
             <Text style={styles.alertText}>{alertMessage}</Text>
-            <TouchableOpacity style={styles.alertCloseBtn} onPress={() => setAlertMessage(null)}>
+            <TouchableOpacity
+              style={styles.alertCloseBtn}
+              onPress={() => setAlertMessage(null)}
+            >
               <Text style={styles.alertCloseText}>Got it</Text>
             </TouchableOpacity>
           </View>
@@ -618,11 +814,30 @@ export default function CustomerItemDetailsScreen() {
       <Modal visible={showOpenModModal} transparent animationType="fade">
         <View style={styles.alertOverlay}>
           <View style={[styles.alertBox, { maxWidth: 360, padding: 24 }]}>
-            <Text style={[styles.alertTitle, { fontSize: 20, marginBottom: 20 }]}>Add Custom Modifier</Text>
-            
+            <Text
+              style={[styles.alertTitle, { fontSize: 20, marginBottom: 20 }]}
+            >
+              Add Custom Modifier
+            </Text>
+
             {/* Name Field */}
-            <View style={{ width: "100%", marginBottom: 16, alignItems: "flex-start" }}>
-              <Text style={{ fontSize: 13, fontWeight: "700", color: "#475569", marginBottom: 6 }}>Modifier Name *</Text>
+            <View
+              style={{
+                width: "100%",
+                marginBottom: 16,
+                alignItems: "flex-start",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: "#475569",
+                  marginBottom: 6,
+                }}
+              >
+                Modifier Name *
+              </Text>
               <TextInput
                 style={{
                   width: "100%",
@@ -645,8 +860,23 @@ export default function CustomerItemDetailsScreen() {
             </View>
 
             {/* Price Field */}
-            <View style={{ width: "100%", marginBottom: 24, alignItems: "flex-start" }}>
-              <Text style={{ fontSize: 13, fontWeight: "700", color: "#475569", marginBottom: 6 }}>Price (Optional)</Text>
+            <View
+              style={{
+                width: "100%",
+                marginBottom: 24,
+                alignItems: "flex-start",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: "#475569",
+                  marginBottom: 6,
+                }}
+              >
+                Price (Optional)
+              </Text>
               <TextInput
                 style={{
                   width: "100%",
@@ -670,7 +900,10 @@ export default function CustomerItemDetailsScreen() {
 
             <View style={{ flexDirection: "row", gap: 12, width: "100%" }}>
               <TouchableOpacity
-                style={[styles.alertCloseBtn, { flex: 1, backgroundColor: "#FAF3E8", borderRadius: 16 }]}
+                style={[
+                  styles.alertCloseBtn,
+                  { flex: 1, backgroundColor: "#FAF3E8", borderRadius: 16 },
+                ]}
                 onPress={() => {
                   setShowOpenModModal(false);
                   setOpenModItem(null);
@@ -678,13 +911,20 @@ export default function CustomerItemDetailsScreen() {
                   setOpenModPrice("");
                 }}
               >
-                <Text style={[styles.alertCloseText, { color: "#6E685E" }]}>Cancel</Text>
+                <Text style={[styles.alertCloseText, { color: "#6E685E" }]}>
+                  Cancel
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.alertCloseBtn, { flex: 1, backgroundColor: Theme.primary, borderRadius: 16 }]}
+                style={[
+                  styles.alertCloseBtn,
+                  { flex: 1, backgroundColor: Theme.primary, borderRadius: 16 },
+                ]}
                 onPress={handleConfirmOpenModPrice}
               >
-                <Text style={[styles.alertCloseText, { color: "#fff" }]}>Add Modifier</Text>
+                <Text style={[styles.alertCloseText, { color: "#fff" }]}>
+                  Add Modifier
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

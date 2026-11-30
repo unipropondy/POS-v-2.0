@@ -64,7 +64,9 @@ export default function ComboCustomizer({
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [dishModifiers, setDishModifiers] = useState<any[]>([]);
-  const [selectedModifierQuantities, setSelectedModifierQuantities] = useState<Record<string, number>>({});
+  const [selectedModifierQuantities, setSelectedModifierQuantities] = useState<
+    Record<string, number>
+  >({});
 
   useEffect(() => {
     if (visible && dish) {
@@ -228,7 +230,8 @@ export default function ComboCustomizer({
         };
       } else {
         // Toggle on
-        if (isMulti) {
+        const allowMulti = isMulti && Number(maxSelect) !== 1;
+        if (allowMulti) {
           if (current.length >= maxSelect) {
             // Reached limit, replace oldest/first selection or reject
             return prev;
@@ -250,21 +253,30 @@ export default function ComboCustomizer({
 
   // Group modifiers dynamically
   const groupedModifiers = React.useMemo(() => {
-    const groupsMap: Record<string, {
-      groupId: string;
-      groupName: string;
-      minSelect: number;
-      maxSelect: number;
-      multiselect: boolean;
-      items: any[];
-    }> = {};
+    const groupsMap: Record<
+      string,
+      {
+        groupId: string;
+        groupName: string;
+        minSelect: number;
+        maxSelect: number;
+        multiselect: boolean;
+        items: any[];
+      }
+    > = {};
 
     dishModifiers.forEach((m) => {
       const gId = m.ModifierGroupId || "general";
       const gName = m.ModifierGroupName || "General Modifiers";
-      const minS = m.MinSelectionCount !== undefined ? Number(m.MinSelectionCount) : 0;
-      const maxS = m.MaxSelectionCount !== undefined ? Number(m.MaxSelectionCount) : 0;
-      const multi = m.MultiselectAllow === 1 || m.MultiselectAllow === true || m.MultiselectAllow === "1" || m.MultiselectAllow === "true";
+      const minS =
+        m.MinSelectionCount !== undefined ? Number(m.MinSelectionCount) : 0;
+      const maxS =
+        m.MaxSelectionCount !== undefined ? Number(m.MaxSelectionCount) : 0;
+      const multi =
+        m.MultiselectAllow === 1 ||
+        m.MultiselectAllow === true ||
+        m.MultiselectAllow === "1" ||
+        m.MultiselectAllow === "true";
 
       if (!groupsMap[gId]) {
         groupsMap[gId] = {
@@ -276,7 +288,11 @@ export default function ComboCustomizer({
           items: [],
         };
       }
-      if (!groupsMap[gId].items.some(x => String(x.ModifierID) === String(m.ModifierID))) {
+      if (
+        !groupsMap[gId].items.some(
+          (x) => String(x.ModifierID) === String(m.ModifierID),
+        )
+      ) {
         groupsMap[gId].items.push(m);
       }
     });
@@ -286,8 +302,8 @@ export default function ComboCustomizer({
 
   const handleToggleModifier = (mod: any, gId: string) => {
     const key = `${mod.ModifierID}_${gId}`;
-    
-    const group = groupedModifiers.find(g => g.groupId === gId);
+
+    const group = groupedModifiers.find((g) => g.groupId === gId);
     const maxSelect = group ? group.maxSelect : 0;
     const multiselect = group ? group.multiselect : false;
 
@@ -335,7 +351,9 @@ export default function ComboCustomizer({
       const selectedIds = selections[group.comboGroupId] || [];
       // Defensive check: If the group has no options in database, skip minimum validation
       const effectiveMin =
-        group.options && group.options.length > 0 ? Math.min(group.minSelection, group.options.length) : 0;
+        group.options && group.options.length > 0
+          ? Math.min(group.minSelection, group.options.length)
+          : 0;
       if (selectedIds.length < effectiveMin) {
         setError(
           `Please pick at least ${effectiveMin} choice(s) for "${group.groupName}"`,
@@ -352,7 +370,9 @@ export default function ComboCustomizer({
           .reduce((sum, [, qty]) => sum + qty, 0);
 
         if (groupSelectedCount < group.minSelect) {
-          setError(`Please select at least ${group.minSelect} option(s) for modifier group "${group.groupName}"`);
+          setError(
+            `Please select at least ${group.minSelect} option(s) for modifier group "${group.groupName}"`,
+          );
           return;
         }
       }
@@ -363,7 +383,9 @@ export default function ComboCustomizer({
     Object.entries(selectedModifierQuantities).forEach(([key, qty]) => {
       if (qty <= 0) return;
       const [modId] = key.split("_");
-      const m = dishModifiers.find((x) => String(x.ModifierID) === String(modId));
+      const m = dishModifiers.find(
+        (x) => String(x.ModifierID) === String(modId),
+      );
       if (m) {
         chosenModifiers.push({
           ModifierId: String(m.ModifierID || m.ModifierId || ""),
@@ -435,7 +457,9 @@ export default function ComboCustomizer({
     Object.entries(selectedModifierQuantities).forEach(([key, qty]) => {
       if (qty <= 0) return;
       const [modId] = key.split("_");
-      const m = dishModifiers.find((x) => String(x.ModifierID) === String(modId));
+      const m = dishModifiers.find(
+        (x) => String(x.ModifierID) === String(modId),
+      );
       if (m) {
         chosenModifiers.push({
           ModifierId: String(m.ModifierID || m.ModifierId || ""),
@@ -557,14 +581,16 @@ export default function ComboCustomizer({
                             >
                               {option.name}
                             </Text>
-                             {(option.surcharge > 0 || option.dishPrice > 0) && (
+                            {(option.surcharge > 0 || option.dishPrice > 0) && (
                               <Text
                                 style={[
                                   styles.optionSurcharge,
                                   isSelected && styles.optionTextSelected,
                                 ]}
                               >
-                                +{useCompanySettingsStore.getState().settings.currencySymbol || "$"}
+                                +
+                                {useCompanySettingsStore.getState().settings
+                                  .currencySymbol || "$"}
                                 {(
                                   option.surcharge + (option.dishPrice || 0)
                                 ).toFixed(2)}
@@ -587,7 +613,9 @@ export default function ComboCustomizer({
                 );
               }}
               ListFooterComponent={(() => {
-                const currencySymbol = useCompanySettingsStore.getState().settings.currencySymbol || "$";
+                const currencySymbol =
+                  useCompanySettingsStore.getState().settings.currencySymbol ||
+                  "$";
                 let currentTotal = config?.basePrice || 0;
                 config?.groups?.forEach((group) => {
                   const selectedIds = selections[group.comboGroupId] || [];
@@ -600,19 +628,23 @@ export default function ComboCustomizer({
                 });
 
                 const chosenModifiers: any[] = [];
-                Object.entries(selectedModifierQuantities).forEach(([key, qty]) => {
-                  if (qty <= 0) return;
-                  const [modId] = key.split("_");
-                  const m = dishModifiers.find((x) => String(x.ModifierID) === String(modId));
-                  if (m) {
-                    chosenModifiers.push({
-                      ModifierId: String(m.ModifierID || m.ModifierId || ""),
-                      ModifierName: m.ModifierName,
-                      Price: Number(m.Price || 0),
-                      qty: qty,
-                    });
-                  }
-                });
+                Object.entries(selectedModifierQuantities).forEach(
+                  ([key, qty]) => {
+                    if (qty <= 0) return;
+                    const [modId] = key.split("_");
+                    const m = dishModifiers.find(
+                      (x) => String(x.ModifierID) === String(modId),
+                    );
+                    if (m) {
+                      chosenModifiers.push({
+                        ModifierId: String(m.ModifierID || m.ModifierId || ""),
+                        ModifierName: m.ModifierName,
+                        Price: Number(m.Price || 0),
+                        qty: qty,
+                      });
+                    }
+                  },
+                );
                 const modifierPriceTotal = chosenModifiers.reduce(
                   (sum, m) => sum + Number(m.Price || 0) * (m.qty || 1),
                   0,
@@ -623,27 +655,42 @@ export default function ComboCustomizer({
                   <View style={styles.footer}>
                     {dishModifiers.length > 0 && (
                       <View style={{ marginBottom: 20 }}>
-                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                          <Text style={styles.groupTitle}>
-                            Add Modifiers
-                          </Text>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginBottom: 12,
+                          }}
+                        >
+                          <Text style={styles.groupTitle}>Add Modifiers</Text>
                           {groupedModifiers.length === 1 && (
                             <Text style={styles.modifierGroupLimits}>
-                              {groupedModifiers[0].minSelect > 0 && groupedModifiers[0].maxSelect > 0 && `(Select ${groupedModifiers[0].minSelect} to ${groupedModifiers[0].maxSelect})`}
-                              {groupedModifiers[0].minSelect > 0 && groupedModifiers[0].maxSelect === 0 && `(Select at least ${groupedModifiers[0].minSelect})`}
-                              {groupedModifiers[0].minSelect === 0 && groupedModifiers[0].maxSelect > 0 && `(Select up to ${groupedModifiers[0].maxSelect})`}
-                              {groupedModifiers[0].minSelect === 0 && groupedModifiers[0].maxSelect === 0 && `(Optional)`}
+                              {groupedModifiers[0].minSelect > 0 &&
+                                groupedModifiers[0].maxSelect > 0 &&
+                                `(Select ${groupedModifiers[0].minSelect} to ${groupedModifiers[0].maxSelect})`}
+                              {groupedModifiers[0].minSelect > 0 &&
+                                groupedModifiers[0].maxSelect === 0 &&
+                                `(Select at least ${groupedModifiers[0].minSelect})`}
+                              {groupedModifiers[0].minSelect === 0 &&
+                                groupedModifiers[0].maxSelect > 0 &&
+                                `(Select up to ${groupedModifiers[0].maxSelect})`}
+                              {groupedModifiers[0].minSelect === 0 &&
+                                groupedModifiers[0].maxSelect === 0 &&
+                                `(Optional)`}
                             </Text>
                           )}
                         </View>
-                        
+
                         {groupedModifiers.map((group) => {
                           const gId = group.groupId;
                           const gName = group.groupName;
                           const maxSelect = group.maxSelect;
                           const minSelect = group.minSelect;
-                          
-                          const groupSelectedCount = Object.entries(selectedModifierQuantities)
+
+                          const groupSelectedCount = Object.entries(
+                            selectedModifierQuantities,
+                          )
                             .filter(([k]) => k.endsWith(`_${gId}`))
                             .reduce((sum, [, q]) => sum + q, 0);
 
@@ -651,12 +698,22 @@ export default function ComboCustomizer({
                             <View key={gId} style={{ marginBottom: 15 }}>
                               {groupedModifiers.length > 1 && (
                                 <View style={styles.modifierGroupHeader}>
-                                  <Text style={styles.modifierGroupName}>{gName}</Text>
+                                  <Text style={styles.modifierGroupName}>
+                                    {gName}
+                                  </Text>
                                   <Text style={styles.modifierGroupLimits}>
-                                    {minSelect > 0 && maxSelect > 0 && `(Select ${minSelect} to ${maxSelect})`}
-                                    {minSelect > 0 && maxSelect === 0 && `(Select at least ${minSelect})`}
-                                    {minSelect === 0 && maxSelect > 0 && `(Select up to ${maxSelect})`}
-                                    {minSelect === 0 && maxSelect === 0 && `(Optional)`}
+                                    {minSelect > 0 &&
+                                      maxSelect > 0 &&
+                                      `(Select ${minSelect} to ${maxSelect})`}
+                                    {minSelect > 0 &&
+                                      maxSelect === 0 &&
+                                      `(Select at least ${minSelect})`}
+                                    {minSelect === 0 &&
+                                      maxSelect > 0 &&
+                                      `(Select up to ${maxSelect})`}
+                                    {minSelect === 0 &&
+                                      maxSelect === 0 &&
+                                      `(Optional)`}
                                     {` - Selected: ${groupSelectedCount}`}
                                   </Text>
                                 </View>
@@ -665,17 +722,22 @@ export default function ComboCustomizer({
                               <View style={styles.modifierGrid}>
                                 {group.items.map((m) => {
                                   const key = `${m.ModifierID}_${gId}`;
-                                  const qty = selectedModifierQuantities[key] || 0;
+                                  const qty =
+                                    selectedModifierQuantities[key] || 0;
                                   const isSelected = qty > 0;
-                                  const isDisabled = maxSelect > 0 && groupSelectedCount >= maxSelect && qty === 0;
+                                  const isDisabled =
+                                    maxSelect > 1 &&
+                                    groupSelectedCount >= maxSelect &&
+                                    qty === 0;
 
                                   return (
                                     <TouchableOpacity
                                       key={m.ModifierID}
                                       style={[
                                         styles.modifierCard,
-                                        isSelected && styles.modifierCardSelected,
-                                        isDisabled && { opacity: 0.5 }
+                                        isSelected &&
+                                          styles.modifierCardSelected,
+                                        isDisabled && { opacity: 0.5 },
                                       ]}
                                       onPress={() => {
                                         if (isSelected || !isDisabled) {
@@ -685,16 +747,31 @@ export default function ComboCustomizer({
                                       disabled={isDisabled}
                                       activeOpacity={0.7}
                                     >
-                                      <Text style={[styles.modifierCardName, isSelected && styles.modifierCardTextSelected]}>
+                                      <Text
+                                        style={[
+                                          styles.modifierCardName,
+                                          isSelected &&
+                                            styles.modifierCardTextSelected,
+                                        ]}
+                                      >
                                         {m.ModifierName}
                                       </Text>
                                       {m.Price > 0 && (
-                                        <Text style={[styles.modifierCardPrice, isSelected && styles.modifierCardTextSelected]}>
-                                          +{currencySymbol}{Number(m.Price).toFixed(2)}
+                                        <Text
+                                          style={[
+                                            styles.modifierCardPrice,
+                                            isSelected &&
+                                              styles.modifierCardTextSelected,
+                                          ]}
+                                        >
+                                          +{currencySymbol}
+                                          {Number(m.Price).toFixed(2)}
                                         </Text>
                                       )}
                                       {isSelected && (
-                                        <View style={styles.modifierCheckmarkWrap}>
+                                        <View
+                                          style={styles.modifierCheckmarkWrap}
+                                        >
                                           <Ionicons
                                             name="checkmark-circle"
                                             size={18}
@@ -730,7 +807,8 @@ export default function ComboCustomizer({
                       onPress={handleAddToCart}
                     >
                       <Text style={styles.confirmButtonText}>
-                        Add Combo to Cart - {currencySymbol}{currentTotal.toFixed(2)}
+                        Add Combo to Cart - {currencySymbol}
+                        {currentTotal.toFixed(2)}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity

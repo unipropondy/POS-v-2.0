@@ -355,9 +355,11 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     }
   };
 
+  const isYeahPayProcessingRef = useRef(false);
+
   const startInactivityCountdown = () => {
-    // NEVER show inactivity modal if screensaver (Attract Loop) is already active!
-    if (showAttractLoop) {
+    // NEVER show inactivity modal if screensaver (Attract Loop) or YeahPay Cloud Terminal processing is active!
+    if (showAttractLoop || isYeahPayProcessingRef.current) {
       return;
     }
 
@@ -368,6 +370,11 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     if (countdownIntervalRef.current)
       clearInterval(countdownIntervalRef.current);
     countdownIntervalRef.current = setInterval(() => {
+      if (isYeahPayProcessingRef.current) {
+        clearInterval(countdownIntervalRef.current);
+        setShowInactivityModal(false);
+        return;
+      }
       remaining -= 1;
       setInactivityCountdown(remaining);
       if (remaining <= 0) {
@@ -387,8 +394,8 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
 
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
 
-    // If screensaver is currently active, do NOT start the countdown timer
-    if (showAttractLoop) {
+    // If screensaver or YeahPay Cloud Terminal processing is active, do NOT start the countdown timer
+    if (showAttractLoop || isYeahPayProcessingRef.current) {
       return;
     }
 
@@ -397,6 +404,19 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
       startInactivityCountdown();
     }, 75000);
   };
+
+  useEffect(() => {
+    const isProcessing = showYeahPayModal && yeahPayStatus === "PROCESSING";
+    isYeahPayProcessingRef.current = isProcessing;
+    if (isProcessing) {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (countdownIntervalRef.current)
+        clearInterval(countdownIntervalRef.current);
+      setShowInactivityModal(false);
+    } else {
+      resetIdleTimer();
+    }
+  }, [showYeahPayModal, yeahPayStatus]);
 
   useEffect(() => {
     resetIdleTimer();
@@ -1698,7 +1718,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
   ) => {
     setComboError(null);
     const rawMax = Number(maxSelect || 0);
-    const allowMulti = Boolean(isMulti) || rawMax > 1;
+    const allowMulti = rawMax === 1 ? false : (Boolean(isMulti) || rawMax > 1);
     const effectiveMax = allowMulti ? (rawMax > 0 ? rawMax : 999) : 1;
     const current = comboSelections[groupId] || [];
     if (!current.includes(option.dishId) && allowMulti && current.length >= effectiveMax) {

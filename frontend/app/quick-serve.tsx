@@ -1,44 +1,52 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import ComboCustomizer from "@/components/ComboCustomizer";
+import DiscountModal from "@/components/DiscountModal";
+import ItemDiscountModal from "@/components/ItemDiscountModal";
+import { useToast } from "@/components/Toast";
+import UniversalPrinter from "@/components/UniversalPrinter";
+import PayNowPaymentModal from "@/components/payment/PayNowPaymentModal";
+import StoreSettingsModal from "@/components/payment/StoreSettingsModal";
+import { API_URL } from "@/constants/Config";
+import { Fonts } from "@/constants/Fonts";
+import { socket } from "@/constants/socket";
+import { useAuthStore } from "@/stores/authStore";
+import { CartItem, getContextId, useCartStore } from "@/stores/cartStore";
+import { useCompanySettingsStore } from "@/stores/companySettingsStore";
+import { useGeneralSettingsStore } from "@/stores/generalSettingsStore";
+import { useOrderContextStore } from "@/stores/orderContextStore";
+import { CustomerDisplaySync } from "@/utils/CustomerDisplaySync";
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Image } from "expo-image";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  TextInput,
   ActivityIndicator,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
   useWindowDimensions,
+  View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter, useFocusEffect } from "expo-router";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Fonts } from "@/constants/Fonts";
-import { API_URL } from "@/constants/Config";
-import { useAuthStore } from "@/stores/authStore";
-import { useCartStore, CartItem, getContextId } from "@/stores/cartStore";
-import { useOrderContextStore } from "@/stores/orderContextStore";
-import { useCompanySettingsStore } from "@/stores/companySettingsStore";
-import { useGeneralSettingsStore } from "@/stores/generalSettingsStore";
-import { useToast } from "@/components/Toast";
-import StoreSettingsModal from "@/components/payment/StoreSettingsModal";
-import PayNowPaymentModal from "@/components/payment/PayNowPaymentModal";
-import ComboCustomizer from "@/components/ComboCustomizer";
-import UniversalPrinter from "@/components/UniversalPrinter";
-import DiscountModal from "@/components/DiscountModal";
-import ItemDiscountModal from "@/components/ItemDiscountModal";
-import { socket } from "@/constants/socket";
-import { CustomerDisplaySync } from "@/utils/CustomerDisplaySync";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 
 // POS Cash Register Icon matching the Quick Serve reference design
-const PosCashRegisterIcon = ({ size = 23, color = "#FF5A16" }: { size?: number; color?: string }) => (
+const PosCashRegisterIcon = ({
+  size = 23,
+  color = "#FF5A16",
+}: {
+  size?: number;
+  color?: string;
+}) => (
   <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
     {/* Monitor Screen Frame */}
     <Rect x="4" y="4" width="15" height="11" rx="2.8" fill={color} />
@@ -78,7 +86,11 @@ const getImageUrl = (imagePath: string | null | undefined) => {
   if (!imagePath) return null;
   const pathStr = String(imagePath).trim();
   if (!pathStr) return null;
-  if (pathStr.startsWith("http://") || pathStr.startsWith("https://") || pathStr.startsWith("data:")) {
+  if (
+    pathStr.startsWith("http://") ||
+    pathStr.startsWith("https://") ||
+    pathStr.startsWith("data:")
+  ) {
     return pathStr;
   }
   return `${API_URL}/api/menu/image/${pathStr}`;
@@ -93,7 +105,8 @@ const DEFAULT_DISH_IMAGES = [
   "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=400&auto=format&fit=crop&q=80",
 ];
 
-const ALL_ITEMS_IMAGE = "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=300&auto=format&fit=crop&q=80";
+const ALL_ITEMS_IMAGE =
+  "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=300&auto=format&fit=crop&q=80";
 
 export default function QuickServePOSScreen() {
   const router = useRouter();
@@ -103,7 +116,9 @@ export default function QuickServePOSScreen() {
   const isTablet = width >= 768 && width < 1100;
 
   // Mobile navigation tab: "order" (Cart/Checkout) | "groups" (Categories/Groups) | "dishes" (Menu Items)
-  const [mobileActiveTab, setMobileActiveTab] = useState<"order" | "groups" | "dishes">("dishes");
+  const [mobileActiveTab, setMobileActiveTab] = useState<
+    "order" | "groups" | "dishes"
+  >("dishes");
   const toast = useToast();
   const { user } = useAuthStore();
 
@@ -120,7 +135,8 @@ export default function QuickServePOSScreen() {
   }, [user?.role]);
 
   // Quick Serve UI Mode Toggle (ON / OFF)
-  const [quickServeModeEnabled, setQuickServeModeEnabled] = useState<boolean>(true);
+  const [quickServeModeEnabled, setQuickServeModeEnabled] =
+    useState<boolean>(true);
   const [tablesList, setTablesList] = useState<any[]>([]);
   const [selectedSection, setSelectedSection] = useState<string>("Section 1");
   const [loadingTables, setLoadingTables] = useState<boolean>(false);
@@ -132,7 +148,9 @@ export default function QuickServePOSScreen() {
   const [tableFilterTab, setTableFilterTab] = useState<"free" | "all">("free");
 
   // Modifiers Cache for Instant (0ms) Dish Adding
-  const [modifiersCache, setModifiersCache] = useState<Record<string, any[]>>({});
+  const [modifiersCache, setModifiersCache] = useState<Record<string, any[]>>(
+    {},
+  );
 
   // Quick Serve Order Context (POS Order ID Format)
   const [quickServeToken, setQuickServeToken] = useState<string>("");
@@ -140,7 +158,9 @@ export default function QuickServePOSScreen() {
   const generatePosOrderId = async () => {
     try {
       const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-      const res = await fetch(`${API_URL}/api/sales/daily-order-count`).then((r) => r.json()).catch(() => null);
+      const res = await fetch(`${API_URL}/api/sales/daily-order-count`)
+        .then((r) => r.json())
+        .catch(() => null);
       const nextNum = res?.nextNumber || Math.floor(100 + Math.random() * 900);
       const formattedId = `${todayStr}-${String(nextNum).padStart(4, "0")}`;
       setQuickServeToken(formattedId);
@@ -155,18 +175,35 @@ export default function QuickServePOSScreen() {
   };
 
   // General settings feature toggles
-  const showLoyalty = useGeneralSettingsStore((s: any) => s.settings?.showLoyalty !== false);
-  const showRewardPoints = useGeneralSettingsStore((s: any) => s.settings?.showRewardPoints !== false);
-  const showPromoCode = useGeneralSettingsStore((s: any) => s.settings?.showPromoCode !== false);
-  const enableKOT = useGeneralSettingsStore((s: any) => s.settings?.enableKOT !== false);
+  const showLoyalty = useGeneralSettingsStore(
+    (s: any) => s.settings?.showLoyalty !== false,
+  );
+  const showRewardPoints = useGeneralSettingsStore(
+    (s: any) => s.settings?.showRewardPoints !== false,
+  );
+  const showPromoCode = useGeneralSettingsStore(
+    (s: any) => s.settings?.showPromoCode !== false,
+  );
+  const enableKOT = useGeneralSettingsStore(
+    (s: any) => s.settings?.enableKOT !== false,
+  );
   const menuNavigationMode =
-    useGeneralSettingsStore((s: any) => s.settings?.menuNavigationMode) || "scroll";
+    useGeneralSettingsStore((s: any) => s.settings?.menuNavigationMode) ||
+    "scroll";
   const [currentGroupPage, setCurrentGroupPage] = useState(1);
   const GROUPS_PER_PAGE = 14;
-  const enableKDS = useGeneralSettingsStore((s: any) => s.settings?.enableKDS !== false);
-  const enableReceiptPrint = useGeneralSettingsStore((s: any) => s.settings?.enableReceiptPrint !== false);
-  const enableCheckoutBill = useGeneralSettingsStore((s: any) => s.settings?.enableCheckoutBill !== false);
-  const fetchGeneralSettings = useGeneralSettingsStore((s: any) => s.fetchSettings);
+  const enableKDS = useGeneralSettingsStore(
+    (s: any) => s.settings?.enableKDS !== false,
+  );
+  const enableReceiptPrint = useGeneralSettingsStore(
+    (s: any) => s.settings?.enableReceiptPrint !== false,
+  );
+  const enableCheckoutBill = useGeneralSettingsStore(
+    (s: any) => s.settings?.enableCheckoutBill !== false,
+  );
+  const fetchGeneralSettings = useGeneralSettingsStore(
+    (s: any) => s.fetchSettings,
+  );
 
   useEffect(() => {
     fetchGeneralSettings();
@@ -190,7 +227,7 @@ export default function QuickServePOSScreen() {
     useCallback(() => {
       fetchMasterTablesAndAutoSelectFree();
       fetchGeneralSettings();
-    }, [fetchGeneralSettings])
+    }, [fetchGeneralSettings]),
   );
 
   const getSectionFromDiningSection = (ds?: any): string => {
@@ -205,14 +242,29 @@ export default function QuickServePOSScreen() {
     return str || "SECTION_1";
   };
 
-  const selectQuickServeTable = async (table: any, forceFetch: boolean = true) => {
+  const selectQuickServeTable = async (
+    table: any,
+    forceFetch: boolean = true,
+  ) => {
     if (!table) return;
 
     const tId = String(table.id || table.TableId || "");
-    const rawName = String(table.label || table.TableNumber || table.name || "01");
-    const formattedName = rawName.toLowerCase().startsWith("table") ? rawName : `Table ${rawName}`;
-    const sec = table.section || table.SectionName || table.sectionName || getSectionFromDiningSection(table.DiningSection);
-    const isFree = table.Status === 0 || table.Status === null || table.Status === undefined || String(table.Status) === "0";
+    const rawName = String(
+      table.label || table.TableNumber || table.name || "01",
+    );
+    const formattedName = rawName.toLowerCase().startsWith("table")
+      ? rawName
+      : `Table ${rawName}`;
+    const sec =
+      table.section ||
+      table.SectionName ||
+      table.sectionName ||
+      getSectionFromDiningSection(table.DiningSection);
+    const isFree =
+      table.Status === 0 ||
+      table.Status === null ||
+      table.Status === undefined ||
+      String(table.Status) === "0";
 
     setSelectedTable(table);
 
@@ -230,7 +282,9 @@ export default function QuickServePOSScreen() {
     if (contextId) {
       useCartStore.getState().setCurrentContext(contextId);
       if (isFree) {
-        useCartStore.getState().setCartItems(contextId, [], true, "QUICK_SERVE_SELECT_FREE");
+        useCartStore
+          .getState()
+          .setCartItems(contextId, [], true, "QUICK_SERVE_SELECT_FREE");
       }
     }
 
@@ -243,27 +297,41 @@ export default function QuickServePOSScreen() {
     }
   };
 
-  const fetchMasterTablesAndAutoSelectFree = async (keepCurrentIfFree = false) => {
+  const fetchMasterTablesAndAutoSelectFree = async (
+    keepCurrentIfFree = false,
+  ) => {
     try {
-      const res = await fetch(`${API_URL}/api/tables/all`).then((r) => r.json()).catch(() => []);
+      const res = await fetch(`${API_URL}/api/tables/all`)
+        .then((r) => r.json())
+        .catch(() => []);
       if (Array.isArray(res) && res.length > 0) {
         setAllMasterTables(res);
         const freeTables = res.filter(
-          (t: any) => t.Status === 0 || t.Status === null || t.Status === undefined || String(t.Status) === "0"
+          (t: any) =>
+            t.Status === 0 ||
+            t.Status === null ||
+            t.Status === undefined ||
+            String(t.Status) === "0",
         );
 
         const activeOrderObj = useOrderContextStore.getState().currentOrder;
 
         let tableToSelect = null;
         if (keepCurrentIfFree && selectedTable) {
-          const currentId = String(selectedTable.id || selectedTable.TableId || "");
-          const stillFree = freeTables.find((t: any) => String(t.id || t.TableId) === currentId);
+          const currentId = String(
+            selectedTable.id || selectedTable.TableId || "",
+          );
+          const stillFree = freeTables.find(
+            (t: any) => String(t.id || t.TableId) === currentId,
+          );
           if (stillFree) tableToSelect = stillFree;
         }
 
         if (!tableToSelect && activeOrderObj?.tableId) {
           const activeId = String(activeOrderObj.tableId);
-          const matched = res.find((t: any) => String(t.id || t.TableId) === activeId);
+          const matched = res.find(
+            (t: any) => String(t.id || t.TableId) === activeId,
+          );
           if (matched) tableToSelect = matched;
         }
 
@@ -292,7 +360,9 @@ export default function QuickServePOSScreen() {
   const fetchNormalPOSTables = async () => {
     setLoadingTables(true);
     try {
-      const res = await fetch(`${API_URL}/api/tables/all`).then((r) => r.json()).catch(() => []);
+      const res = await fetch(`${API_URL}/api/tables/all`)
+        .then((r) => r.json())
+        .catch(() => []);
       if (Array.isArray(res)) {
         setTablesList(res);
       }
@@ -307,7 +377,9 @@ export default function QuickServePOSScreen() {
   const cartItems = useCartStore((state) => state.getCart());
   const addToCartGlobal = useCartStore((state) => state.addToCartGlobal);
   const updateCartItemQty = useCartStore((state) => state.updateCartItemQty);
-  const removeFromCartGlobal = useCartStore((state) => state.removeFromCartGlobal);
+  const removeFromCartGlobal = useCartStore(
+    (state) => state.removeFromCartGlobal,
+  );
   const clearCart = useCartStore((state) => state.clearCart);
 
   // Categories, Dish Groups, Dishes Data
@@ -317,18 +389,26 @@ export default function QuickServePOSScreen() {
   const [dishes, setDishes] = useState<any[]>([]);
 
   // Left Panel View Toggle: "category" | "dishgroup" | "favorites" (Default: "favorites")
-  const [leftPanelView, setLeftPanelView] = useState<"category" | "dishgroup" | "favorites">("favorites");
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+  const [leftPanelView, setLeftPanelView] = useState<
+    "category" | "dishgroup" | "favorites"
+  >("favorites");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
+    null,
+  );
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
-  const [selectedDishGroupId, setSelectedDishGroupId] = useState<string | number | null>(null);
+  const [selectedDishGroupId, setSelectedDishGroupId] = useState<
+    string | number | null
+  >(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
 
   // Dish Group Vertical Scroll Navigation Ref and Measurements
   const dishGroupScrollRef = useRef<ScrollView>(null);
   const [dishGroupScrollOffset, setDishGroupScrollOffset] = useState<number>(0);
-  const [dishGroupContentHeight, setDishGroupContentHeight] = useState<number>(0);
-  const [dishGroupContainerHeight, setDishGroupContainerHeight] = useState<number>(0);
+  const [dishGroupContentHeight, setDishGroupContentHeight] =
+    useState<number>(0);
+  const [dishGroupContainerHeight, setDishGroupContainerHeight] =
+    useState<number>(0);
 
   // Filters & Views
   const [vegFilter, setVegFilter] = useState<"all" | "veg" | "non-veg">("all");
@@ -344,13 +424,23 @@ export default function QuickServePOSScreen() {
   useEffect(() => {
     setDishPage(1);
     dishesScrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [selectedDishGroupId, selectedGroupId, selectedCategoryId, leftPanelView, searchQuery, vegFilter, sortBy]);
+  }, [
+    selectedDishGroupId,
+    selectedGroupId,
+    selectedCategoryId,
+    leftPanelView,
+    searchQuery,
+    vegFilter,
+    sortBy,
+  ]);
 
   // Modals & Popups State for POS Flow
   const [modifiers, setModifiers] = useState<any[]>([]);
   const [showModifier, setShowModifier] = useState<boolean>(false);
   const [selectedDish, setSelectedDish] = useState<any | null>(null);
-  const [selectedModifierQuantities, setSelectedModifierQuantities] = useState<Record<string, number>>({});
+  const [selectedModifierQuantities, setSelectedModifierQuantities] = useState<
+    Record<string, number>
+  >({});
   const [loadingModifiers, setLoadingModifiers] = useState<boolean>(false);
 
   const [showOpenItemModal, setShowOpenItemModal] = useState<boolean>(false);
@@ -362,7 +452,8 @@ export default function QuickServePOSScreen() {
   const [comboDish, setComboDish] = useState<any | null>(null);
 
   // Payment State
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>("CASH");
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<string>("CASH");
   const [activePaymodes, setActivePaymodes] = useState<any[]>([]);
   const paymodeScrollRef = useRef<ScrollView>(null);
   const [scrollOffset, setScrollOffset] = useState<number>(0);
@@ -381,15 +472,20 @@ export default function QuickServePOSScreen() {
 
   const [customAmount, setCustomAmount] = useState<string>("");
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [discountModalVisible, setDiscountModalVisible] = useState<boolean>(false);
+  const [discountModalVisible, setDiscountModalVisible] =
+    useState<boolean>(false);
   const [tempDiscount, setTempDiscount] = useState<string>("");
-  const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
-  const [storeSettingsVisible, setStoreSettingsVisible] = useState<boolean>(false);
+  const [isProcessingPayment, setIsProcessingPayment] =
+    useState<boolean>(false);
+  const [storeSettingsVisible, setStoreSettingsVisible] =
+    useState<boolean>(false);
 
   // Member & Credit Customer Modal State
   const [selectedMember, setSelectedMember] = useState<any | null>(null);
   const [showMemberModal, setShowMemberModal] = useState<boolean>(false);
-  const [memberModalType, setMemberModalType] = useState<"MEMBER" | "CREDIT">("MEMBER");
+  const [memberModalType, setMemberModalType] = useState<"MEMBER" | "CREDIT">(
+    "MEMBER",
+  );
   const [memberQuery, setMemberQuery] = useState<string>("");
   const [membersList, setMembersList] = useState<any[]>([]);
   const [searchingMembers, setSearchingMembers] = useState<boolean>(false);
@@ -405,15 +501,19 @@ export default function QuickServePOSScreen() {
   const [addingCustomer, setAddingCustomer] = useState<boolean>(false);
 
   // YeahPay Terminal Modal State
-  const [terminalModalVisible, setTerminalModalVisible] = useState<boolean>(false);
-  const [terminalStatus, setTerminalStatus] = useState<"idle" | "processing" | "success" | "cancelled" | "failed">("idle");
+  const [terminalModalVisible, setTerminalModalVisible] =
+    useState<boolean>(false);
+  const [terminalStatus, setTerminalStatus] = useState<
+    "idle" | "processing" | "success" | "cancelled" | "failed"
+  >("idle");
   const [terminalMessage, setTerminalMessage] = useState<string>("");
 
   // PayNow QR Modal State
   const [showPayNowModal, setShowPayNowModal] = useState<boolean>(false);
 
   // Discount, Promo, Reward, Loyalty Modals State
-  const [showDiscountTypeModal, setShowDiscountTypeModal] = useState<boolean>(false);
+  const [showDiscountTypeModal, setShowDiscountTypeModal] =
+    useState<boolean>(false);
   const [showDiscount, setShowDiscount] = useState<boolean>(false);
   const [showItemDiscount, setShowItemDiscount] = useState<boolean>(false);
 
@@ -430,9 +530,12 @@ export default function QuickServePOSScreen() {
     try {
       setIsApplyingPromo(true);
       const token = useAuthStore.getState().token;
-      const res = await fetch(`${API_URL}/api/members/promocode/${encodeURIComponent(code.trim())}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const res = await fetch(
+        `${API_URL}/api/members/promocode/${encodeURIComponent(code.trim())}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        },
+      );
       if (!res.ok) {
         let errMsg = "Invalid Promo Code";
         try {
@@ -445,7 +548,10 @@ export default function QuickServePOSScreen() {
       const data = await res.json();
       const promoAmount = parseFloat(data.Promoamount) || 0;
       if (promoAmount <= 0) {
-        toast.showToast({ message: "Promo code has 0 amount", type: "warning" });
+        toast.showToast({
+          message: "Promo code has 0 amount",
+          type: "warning",
+        });
         return;
       }
 
@@ -457,7 +563,10 @@ export default function QuickServePOSScreen() {
       };
       useCartStore.getState().applyDiscount(discountData);
 
-      toast.showToast({ message: `🎉 Applied Promo Code! ($${promoAmount.toFixed(2)})`, type: "success" });
+      toast.showToast({
+        message: `🎉 Applied Promo Code! ($${promoAmount.toFixed(2)})`,
+        type: "success",
+      });
       setShowPromoModal(false);
       setPromoCodeInput("");
     } catch (err) {
@@ -483,7 +592,9 @@ export default function QuickServePOSScreen() {
     }
     setIsSearchingRewards(true);
     try {
-      const res = await fetch(`${API_URL}/api/members/search?q=${encodeURIComponent(text.trim())}`).then((r) => r.json());
+      const res = await fetch(
+        `${API_URL}/api/members/search?q=${encodeURIComponent(text.trim())}`,
+      ).then((r) => r.json());
       if (Array.isArray(res)) {
         setRewardSearchResults(res);
       }
@@ -509,7 +620,9 @@ export default function QuickServePOSScreen() {
     }
     setIsSearchingLoyalty(true);
     try {
-      const res = await fetch(`${API_URL}/api/members/search?q=${encodeURIComponent(text.trim())}`).then((r) => r.json());
+      const res = await fetch(
+        `${API_URL}/api/members/search?q=${encodeURIComponent(text.trim())}`,
+      ).then((r) => r.json());
       if (Array.isArray(res)) {
         setLoyaltySearchResults(res);
       }
@@ -526,10 +639,17 @@ export default function QuickServePOSScreen() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          const activeOnly = data.filter((pm: any) => pm.active === true || pm.active === 1 || String(pm.active) === "true" || String(pm.active) === "1");
+          const activeOnly = data.filter(
+            (pm: any) =>
+              pm.active === true ||
+              pm.active === 1 ||
+              String(pm.active) === "true" ||
+              String(pm.active) === "1",
+          );
           if (activeOnly.length > 0) {
             setActivePaymodes(activeOnly);
-            const firstMode = activeOnly[0].payMode || activeOnly[0].description || "CASH";
+            const firstMode =
+              activeOnly[0].payMode || activeOnly[0].description || "CASH";
             setSelectedPaymentMethod(String(firstMode).toUpperCase());
           }
         }
@@ -539,7 +659,10 @@ export default function QuickServePOSScreen() {
 
   const getPaymodeIconAndColor = (paymodeName: string) => {
     const name = (paymodeName || "").toUpperCase();
-    if (name.includes("YEAHPAY") && (name.includes("PAYNOW") || name.includes("QR"))) {
+    if (
+      name.includes("YEAHPAY") &&
+      (name.includes("PAYNOW") || name.includes("QR"))
+    ) {
       return { icon: "qr-code-outline", color: "#059669", bg: "#ECFDF5" };
     }
     if (name.includes("YEAHPAY")) {
@@ -548,10 +671,22 @@ export default function QuickServePOSScreen() {
     if (name.includes("CASH") || name.includes("CAS")) {
       return { icon: "cash-outline", color: "#10B981", bg: "#ECFDF5" };
     }
-    if (name.includes("CARD") || name.includes("VISA") || name.includes("MASTER") || name.includes("AMEX")) {
+    if (
+      name.includes("CARD") ||
+      name.includes("VISA") ||
+      name.includes("MASTER") ||
+      name.includes("AMEX")
+    ) {
       return { icon: "card-outline", color: "#FF5A16", bg: "#FFF7ED" };
     }
-    if (name.includes("UPI") || name.includes("QR") || name.includes("PAYNOW") || name.includes("GPAY") || name.includes("PAYTM") || name.includes("PHONEPE")) {
+    if (
+      name.includes("UPI") ||
+      name.includes("QR") ||
+      name.includes("PAYNOW") ||
+      name.includes("GPAY") ||
+      name.includes("PAYTM") ||
+      name.includes("PHONEPE")
+    ) {
       return { icon: "qr-code-outline", color: "#9333EA", bg: "#F3E8FF" };
     }
     if (name.includes("SPLIT")) {
@@ -584,7 +719,11 @@ export default function QuickServePOSScreen() {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const data = await res.json();
-      const list = Array.isArray(data) ? data : (Array.isArray(data?.value) ? data.value : []);
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.value)
+          ? data.value
+          : [];
       setMembersList(list);
     } catch (err) {
       console.error("Search members error:", err);
@@ -605,7 +744,10 @@ export default function QuickServePOSScreen() {
 
   const handleQuickAddCustomer = async () => {
     if (!newName.trim() || !newPhone.trim()) {
-      toast.showToast({ message: "Name and Phone are required", type: "warning" });
+      toast.showToast({
+        message: "Name and Phone are required",
+        type: "warning",
+      });
       return;
     }
     setAddingCustomer(true);
@@ -647,7 +789,10 @@ export default function QuickServePOSScreen() {
         });
       }
     } catch (err) {
-      toast.showToast({ message: "Could not connect to server", type: "error" });
+      toast.showToast({
+        message: "Could not connect to server",
+        type: "error",
+      });
     } finally {
       setAddingCustomer(false);
     }
@@ -682,9 +827,15 @@ export default function QuickServePOSScreen() {
     setLoading(true);
     try {
       const [catRes, dishRes, groupRes] = await Promise.all([
-        fetch(`${API_URL}/api/menu/kitchens`).then((r) => r.json()).catch(() => []),
-        fetch(`${API_URL}/api/menu/dishes/all`).then((r) => r.json()).catch(() => []),
-        fetch(`${API_URL}/api/menu/dishgroups/all`).then((r) => r.json()).catch(() => []),
+        fetch(`${API_URL}/api/menu/kitchens`)
+          .then((r) => r.json())
+          .catch(() => []),
+        fetch(`${API_URL}/api/menu/dishes/all`)
+          .then((r) => r.json())
+          .catch(() => []),
+        fetch(`${API_URL}/api/menu/dishgroups/all`)
+          .then((r) => r.json())
+          .catch(() => []),
       ]);
 
       const validCats = Array.isArray(catRes) ? catRes : [];
@@ -710,14 +861,15 @@ export default function QuickServePOSScreen() {
 
       // Auto-select first dish group with items on initial load
       if (validGroups.length > 0) {
-        const firstWithDishes = validGroups.find((g: any) => {
-          const gId = String(g.DishGroupId || "").toLowerCase();
-          return validDishes.some((d: any) => {
-            const dGroupId = String(d.DishGroupId || "").toLowerCase();
-            const dMapped = (d.MappedGroupIds || "").toLowerCase();
-            return dGroupId === gId || dMapped.includes(gId);
-          });
-        }) || validGroups[0];
+        const firstWithDishes =
+          validGroups.find((g: any) => {
+            const gId = String(g.DishGroupId || "").toLowerCase();
+            return validDishes.some((d: any) => {
+              const dGroupId = String(d.DishGroupId || "").toLowerCase();
+              const dMapped = (d.MappedGroupIds || "").toLowerCase();
+              return dGroupId === gId || dMapped.includes(gId);
+            });
+          }) || validGroups[0];
         if (firstWithDishes) {
           setSelectedDishGroupId(firstWithDishes.DishGroupId);
         }
@@ -738,7 +890,9 @@ export default function QuickServePOSScreen() {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/api/menu/dishgroups/${catId}`).then((r) => r.json()).catch(() => []);
+      const res = await fetch(`${API_URL}/api/menu/dishgroups/${catId}`)
+        .then((r) => r.json())
+        .catch(() => []);
       const validGroups = Array.isArray(res) ? res : [];
       setDishGroups(validGroups);
       setSelectedGroupId(null);
@@ -759,14 +913,20 @@ export default function QuickServePOSScreen() {
         return dGroupId === gId || dMapped.includes(gId);
       }).length;
     },
-    [dishes]
+    [dishes],
   );
 
   const toggleLeftPanelView = () => {
     setLeftPanelView((prev) => {
       const next = prev === "category" ? "dishgroup" : "category";
-      if (next === "dishgroup" && selectedDishGroupId === null && allDishGroups.length > 0) {
-        const firstWithDishes = allDishGroups.find((g) => getDishGroupCount(g) > 0) || allDishGroups[0];
+      if (
+        next === "dishgroup" &&
+        selectedDishGroupId === null &&
+        allDishGroups.length > 0
+      ) {
+        const firstWithDishes =
+          allDishGroups.find((g) => getDishGroupCount(g) > 0) ||
+          allDishGroups[0];
         if (firstWithDishes) {
           setSelectedDishGroupId(firstWithDishes.DishGroupId);
         }
@@ -778,7 +938,8 @@ export default function QuickServePOSScreen() {
   const handleSelectDishGroupView = () => {
     setLeftPanelView("dishgroup");
     if (selectedDishGroupId === null && allDishGroups.length > 0) {
-      const firstWithDishes = allDishGroups.find((g) => getDishGroupCount(g) > 0) || allDishGroups[0];
+      const firstWithDishes =
+        allDishGroups.find((g) => getDishGroupCount(g) > 0) || allDishGroups[0];
       if (firstWithDishes) {
         setSelectedDishGroupId(firstWithDishes.DishGroupId);
       }
@@ -788,18 +949,25 @@ export default function QuickServePOSScreen() {
   const isDishGroupAtTop = dishGroupScrollOffset <= 2;
   const isDishGroupAtBottom =
     dishGroupContentHeight > dishGroupContainerHeight &&
-    dishGroupScrollOffset >= dishGroupContentHeight - dishGroupContainerHeight - 5;
+    dishGroupScrollOffset >=
+      dishGroupContentHeight - dishGroupContainerHeight - 5;
 
   const scrollDishGroupsVertically = (direction: "up" | "down") => {
     if (!dishGroupScrollRef.current) return;
     const scrollStep = 160;
-    const maxScroll = Math.max(0, dishGroupContentHeight - dishGroupContainerHeight);
+    const maxScroll = Math.max(
+      0,
+      dishGroupContentHeight - dishGroupContainerHeight,
+    );
     let nextOffset = dishGroupScrollOffset;
 
     if (direction === "up") {
       nextOffset = Math.max(0, dishGroupScrollOffset - scrollStep);
     } else {
-      nextOffset = maxScroll > 0 ? Math.min(maxScroll, dishGroupScrollOffset + scrollStep) : dishGroupScrollOffset + scrollStep;
+      nextOffset =
+        maxScroll > 0
+          ? Math.min(maxScroll, dishGroupScrollOffset + scrollStep)
+          : dishGroupScrollOffset + scrollStep;
     }
 
     if (dishGroupScrollRef.current.scrollTo) {
@@ -826,7 +994,9 @@ export default function QuickServePOSScreen() {
         d.IsFavourite === "1";
 
       if (isFav) {
-        const idKey = String(d.DishId || "").toLowerCase().trim();
+        const idKey = String(d.DishId || "")
+          .toLowerCase()
+          .trim();
         if (idKey && !seenIds.has(idKey)) {
           seenIds.add(idKey);
           list.push(d);
@@ -868,10 +1038,18 @@ export default function QuickServePOSScreen() {
       }
     }
 
-    const foundCat = categories.find((c) => String(c.CategoryId) === String(selectedCategoryId));
+    const foundCat = categories.find(
+      (c) => String(c.CategoryId) === String(selectedCategoryId),
+    );
     const catIdStr = selectedCategoryId ? String(selectedCategoryId) : "";
-    const catName = (foundCat?.KitchenTypeName || foundCat?.CategoryName || "").toLowerCase();
-    const selGroupIdStr = selectedDishGroupId ? String(selectedDishGroupId).toLowerCase() : "";
+    const catName = (
+      foundCat?.KitchenTypeName ||
+      foundCat?.CategoryName ||
+      ""
+    ).toLowerCase();
+    const selGroupIdStr = selectedDishGroupId
+      ? String(selectedDishGroupId).toLowerCase()
+      : "";
 
     return dishes.filter((dish) => {
       if (vegFilter === "veg" && !dish.IsVeg) return false;
@@ -904,9 +1082,13 @@ export default function QuickServePOSScreen() {
         const validGroupIds = dishGroups.map((g) => String(g.DishGroupId));
 
         const matchesCategory =
-          (catIdStr && (dishCatId === catIdStr || dishKitchenId === catIdStr || dishKitchenCode === catIdStr)) ||
+          (catIdStr &&
+            (dishCatId === catIdStr ||
+              dishKitchenId === catIdStr ||
+              dishKitchenCode === catIdStr)) ||
           (catName && dishKitchenName && dishKitchenName === catName) ||
-          (validGroupIds.length > 0 && validGroupIds.includes(String(dish.DishGroupId || "")));
+          (validGroupIds.length > 0 &&
+            validGroupIds.includes(String(dish.DishGroupId || "")));
 
         if (!matchesCategory) return false;
 
@@ -919,7 +1101,18 @@ export default function QuickServePOSScreen() {
 
       return true;
     });
-  }, [dishes, leftPanelView, selectedCategoryId, selectedGroupId, selectedDishGroupId, searchQuery, dishGroups, vegFilter, categories, favoriteDishes]);
+  }, [
+    dishes,
+    leftPanelView,
+    selectedCategoryId,
+    selectedGroupId,
+    selectedDishGroupId,
+    searchQuery,
+    dishGroups,
+    vegFilter,
+    categories,
+    favoriteDishes,
+  ]);
 
   const sortedDishes = useMemo(() => {
     const list = [...filteredDishes];
@@ -934,7 +1127,10 @@ export default function QuickServePOSScreen() {
   }, [filteredDishes, sortBy]);
 
   // Derived Pagination Calculations
-  const totalDishPages = Math.max(1, Math.ceil(sortedDishes.length / DISHES_PER_PAGE));
+  const totalDishPages = Math.max(
+    1,
+    Math.ceil(sortedDishes.length / DISHES_PER_PAGE),
+  );
   const safeDishPage = Math.min(Math.max(1, dishPage), totalDishPages);
 
   const paginatedDishes = useMemo(() => {
@@ -951,9 +1147,15 @@ export default function QuickServePOSScreen() {
   };
 
   // Company Settings & Dynamic Tax Calculations
-  const companySettings = useCompanySettingsStore((state: any) => state.settings);
-  const fetchCompanySettings = useCompanySettingsStore((state: any) => state.fetchSettings);
-  const currentOrderContext = useOrderContextStore((state: any) => state.currentOrder);
+  const companySettings = useCompanySettingsStore(
+    (state: any) => state.settings,
+  );
+  const fetchCompanySettings = useCompanySettingsStore(
+    (state: any) => state.fetchSettings,
+  );
+  const currentOrderContext = useOrderContextStore(
+    (state: any) => state.currentOrder,
+  );
   const isTakeawayOrder = currentOrderContext?.orderType === "TAKEAWAY";
 
   useEffect(() => {
@@ -965,17 +1167,33 @@ export default function QuickServePOSScreen() {
   // Rates from CompanySettings
   const applicableScPercentage = useMemo(() => {
     if (isTakeawayOrder) {
-      return Number(companySettings?.twServiceChargePercentage ?? (companySettings as any)?.TWServiceChargePercentage ?? 0);
+      return Number(
+        companySettings?.twServiceChargePercentage ??
+          (companySettings as any)?.TWServiceChargePercentage ??
+          0,
+      );
     }
-    return Number(companySettings?.serviceChargePercentage ?? (companySettings as any)?.ServiceChargePercentage ?? 0);
+    return Number(
+      companySettings?.serviceChargePercentage ??
+        (companySettings as any)?.ServiceChargePercentage ??
+        0,
+    );
   }, [isTakeawayOrder, companySettings]);
 
   const applicableGstPercentage = useMemo(() => {
-    return Number(companySettings?.gstPercentage ?? (companySettings as any)?.GSTPercentage ?? 0);
+    return Number(
+      companySettings?.gstPercentage ??
+        (companySettings as any)?.GSTPercentage ??
+        0,
+    );
   }, [companySettings]);
 
   const takeawayChargeRate = useMemo(() => {
-    return Number(companySettings?.takeawayCharges ?? (companySettings as any)?.TakeawayCharges ?? 0);
+    return Number(
+      companySettings?.takeawayCharges ??
+        (companySettings as any)?.TakeawayCharges ??
+        0,
+    );
   }, [companySettings]);
 
   // Cart Calculations
@@ -1037,7 +1255,13 @@ export default function QuickServePOSScreen() {
   const scEligibleSubtotal = useMemo(() => {
     return cartItems.reduce((sum, item: any) => {
       const isSC = item.isServiceCharge ?? item.IsServiceCharge ?? item.SVC;
-      const isSCActive = isSC === true || Number(isSC) === 1 || String(isSC) === "true" || String(isSC) === "1" || isSC === undefined || isSC === null;
+      const isSCActive =
+        isSC === true ||
+        Number(isSC) === 1 ||
+        String(isSC) === "true" ||
+        String(isSC) === "1" ||
+        isSC === undefined ||
+        isSC === null;
       if (isSCActive) {
         const price = Number(item.price || 0);
         const qty = Number(item.qty || 1);
@@ -1050,15 +1274,21 @@ export default function QuickServePOSScreen() {
   // Service Charge Amount (using applicable SC rate & proportional discount)
   const serviceChargeAmount = useMemo(() => {
     if (applicableScPercentage <= 0 || scEligibleSubtotal <= 0) return 0;
-    const discountRatio = subtotal > 0 ? (subtotal - discountAmount) / subtotal : 1;
+    const discountRatio =
+      subtotal > 0 ? (subtotal - discountAmount) / subtotal : 1;
     const netEligibleSubtotal = scEligibleSubtotal * discountRatio;
-    return netEligibleSubtotal > 0 ? netEligibleSubtotal * (applicableScPercentage / 100) : 0;
+    return netEligibleSubtotal > 0
+      ? netEligibleSubtotal * (applicableScPercentage / 100)
+      : 0;
   }, [scEligibleSubtotal, subtotal, discountAmount, applicableScPercentage]);
 
   // Total Takeaway Charges Amount (if Takeaway Order)
   const totalTakeawayChargesAmount = useMemo(() => {
     if (!isTakeawayOrder || takeawayChargeRate <= 0) return 0;
-    const totalCartQty = cartItems.reduce((sum, item) => sum + Number(item.qty || 1), 0);
+    const totalCartQty = cartItems.reduce(
+      (sum, item) => sum + Number(item.qty || 1),
+      0,
+    );
     return totalCartQty * takeawayChargeRate;
   }, [isTakeawayOrder, takeawayChargeRate, cartItems]);
 
@@ -1066,27 +1296,51 @@ export default function QuickServePOSScreen() {
   const gstAmount = useMemo(() => {
     if (applicableGstPercentage <= 0) return 0;
     const netAfterDiscount = subtotal - discountAmount;
-    if (netAfterDiscount <= 0 && serviceChargeAmount <= 0 && totalTakeawayChargesAmount <= 0) return 0;
+    if (
+      netAfterDiscount <= 0 &&
+      serviceChargeAmount <= 0 &&
+      totalTakeawayChargesAmount <= 0
+    )
+      return 0;
 
-    const taxableBase = netAfterDiscount + serviceChargeAmount + totalTakeawayChargesAmount;
+    const taxableBase =
+      netAfterDiscount + serviceChargeAmount + totalTakeawayChargesAmount;
     const taxMode = companySettings?.taxMode || "exclusive";
 
     if (taxMode === "inclusive") {
-      return taxableBase - (taxableBase / (1 + applicableGstPercentage / 100));
+      return taxableBase - taxableBase / (1 + applicableGstPercentage / 100);
     } else {
       return taxableBase * (applicableGstPercentage / 100);
     }
-  }, [subtotal, discountAmount, serviceChargeAmount, totalTakeawayChargesAmount, applicableGstPercentage, companySettings]);
+  }, [
+    subtotal,
+    discountAmount,
+    serviceChargeAmount,
+    totalTakeawayChargesAmount,
+    applicableGstPercentage,
+    companySettings,
+  ]);
 
   // Final Total
   const finalTotal = useMemo(() => {
     const taxMode = companySettings?.taxMode || "exclusive";
-    let tot = subtotal - discountAmount + serviceChargeAmount + totalTakeawayChargesAmount;
+    let tot =
+      subtotal -
+      discountAmount +
+      serviceChargeAmount +
+      totalTakeawayChargesAmount;
     if (taxMode === "exclusive") {
       tot += gstAmount;
     }
     return Math.max(0, tot);
-  }, [subtotal, discountAmount, serviceChargeAmount, totalTakeawayChargesAmount, gstAmount, companySettings]);
+  }, [
+    subtotal,
+    discountAmount,
+    serviceChargeAmount,
+    totalTakeawayChargesAmount,
+    gstAmount,
+    companySettings,
+  ]);
 
   // ═════════════════════════════════════════════════════════════════════════
   // 🖥️ QUICK SERVE CUSTOMER DISPLAY LIVE SCREEN MIRROR SYNC (VIA PRINT BRIDGE)
@@ -1094,58 +1348,87 @@ export default function QuickServePOSScreen() {
   // ═════════════════════════════════════════════════════════════════════════
   useEffect(() => {
     const rawTableName = selectedTable
-      ? String(selectedTable.label || selectedTable.TableNumber || selectedTable.name || "01")
+      ? String(
+          selectedTable.label ||
+            selectedTable.TableNumber ||
+            selectedTable.name ||
+            "01",
+        )
       : "01";
     const formattedTableName = rawTableName.toLowerCase().startsWith("table")
       ? rawTableName
       : `Table ${rawTableName}`;
 
     const orderCtx = {
-      orderType: (isTakeawayOrder ? "TAKEAWAY" : "DINE_IN") as "DINE_IN" | "TAKEAWAY",
+      orderType: (isTakeawayOrder ? "TAKEAWAY" : "DINE_IN") as
+        | "DINE_IN"
+        | "TAKEAWAY",
       tableNo: isTakeawayOrder ? "Takeaway" : formattedTableName,
-      tableId: selectedTable ? String(selectedTable.id || selectedTable.TableId || "") : "01",
-      section: isTakeawayOrder ? "TAKEAWAY" : (selectedSection || "Section 1"),
+      tableId: selectedTable
+        ? String(selectedTable.id || selectedTable.TableId || "")
+        : "01",
+      section: isTakeawayOrder ? "TAKEAWAY" : selectedSection || "Section 1",
       serverName: user?.userName || user?.userId || "Quick Serve",
     };
 
     // Prepare Dish Groups snapshot for middle panel mirroring
-    const mirrorGroups = (allDishGroups.length > 0 ? allDishGroups : categories).slice(0, 10).map((g: any) => {
-      const gId = g.DishGroupId || g.CategoryId || g.id;
-      const gName = g.DishGroupName || g.KitchenTypeName || g.CategoryName || g.name || "Group";
-      const isAct = leftPanelView === "dishgroup"
-        ? String(selectedDishGroupId) === String(gId)
-        : String(selectedCategoryId) === String(gId);
-      return {
-        id: gId,
-        name: gName,
-        count: getDishGroupCount ? getDishGroupCount(g) : undefined,
-        isActive: isAct,
-      };
-    });
+    const mirrorGroups = (allDishGroups.length > 0 ? allDishGroups : categories)
+      .slice(0, 10)
+      .map((g: any) => {
+        const gId = g.DishGroupId || g.CategoryId || g.id;
+        const gName =
+          g.DishGroupName ||
+          g.KitchenTypeName ||
+          g.CategoryName ||
+          g.name ||
+          "Group";
+        const isAct =
+          leftPanelView === "dishgroup"
+            ? String(selectedDishGroupId) === String(gId)
+            : String(selectedCategoryId) === String(gId);
+        return {
+          id: gId,
+          name: gName,
+          count: getDishGroupCount ? getDishGroupCount(g) : undefined,
+          isActive: isAct,
+        };
+      });
 
     // Prepare Dishes snapshot for right panel mirroring (up to 12 visible dishes)
-    const mirrorDishes = (paginatedDishes && paginatedDishes.length > 0 ? paginatedDishes : sortedDishes).slice(0, 12).map((d: any, idx: number) => {
-      const rawImg = d.Image || d.ImagePath || d.image;
-      const imgUri = getImageUrl(rawImg);
-      return {
-        id: d.DishId || idx,
-        name: d.Name || "Dish",
-        price: Number(d.Price || d.currentcost || 0),
-        image: imgUri,
-        qtyInCart: cartQtyMap[String(d.DishId)] || 0,
-        isSoldOut: Boolean(d.IsSoldOut),
-      };
-    });
+    const mirrorDishes = (
+      paginatedDishes && paginatedDishes.length > 0
+        ? paginatedDishes
+        : sortedDishes
+    )
+      .slice(0, 12)
+      .map((d: any, idx: number) => {
+        const rawImg = d.Image || d.ImagePath || d.image;
+        const imgUri = getImageUrl(rawImg);
+        return {
+          id: d.DishId || idx,
+          name: d.Name || "Dish",
+          price: Number(d.Price || d.currentcost || 0),
+          image: imgUri,
+          qtyInCart: cartQtyMap[String(d.DishId)] || 0,
+          isSoldOut: Boolean(d.IsSoldOut),
+        };
+      });
 
     // Prepare Paymodes list for payment footer mirroring
-    const mirrorPaymodes = (activePaymodes.length > 0 ? activePaymodes : [
-      { key: "CASH", label: "Cash" },
-      { key: "CARD", label: "Card" },
-      { key: "NETS", label: "NETS" },
-      { key: "PAYNOW", label: "PayNow" },
-      { key: "UPI", label: "UPI" },
-    ]).map((pm: any) => {
-      const modeKey = String(pm.payMode || pm.description || pm.key || "").toUpperCase();
+    const mirrorPaymodes = (
+      activePaymodes.length > 0
+        ? activePaymodes
+        : [
+            { key: "CASH", label: "Cash" },
+            { key: "CARD", label: "Card" },
+            { key: "NETS", label: "NETS" },
+            { key: "PAYNOW", label: "PayNow" },
+            { key: "UPI", label: "UPI" },
+          ]
+    ).map((pm: any) => {
+      const modeKey = String(
+        pm.payMode || pm.description || pm.key || "",
+      ).toUpperCase();
       const modeLabel = pm.description || pm.payMode || pm.label || modeKey;
       return {
         key: modeKey,
@@ -1154,15 +1437,16 @@ export default function QuickServePOSScreen() {
       };
     });
 
-    const activeCatTitle = leftPanelView === "favorites"
-      ? "Favorite Dishes"
-      : leftPanelView === "category"
-      ? (selectedCategoryId !== null
-          ? `${categories.find((c) => String(c.CategoryId) === String(selectedCategoryId))?.KitchenTypeName || "Category"}`
-          : "All Category Dishes")
-      : (selectedDishGroupId !== null
-          ? `${allDishGroups.find((g) => String(g.DishGroupId) === String(selectedDishGroupId))?.DishGroupName || "Dish Group"}`
-          : "All Menu Dishes");
+    const activeCatTitle =
+      leftPanelView === "favorites"
+        ? "Favorite Dishes"
+        : leftPanelView === "category"
+          ? selectedCategoryId !== null
+            ? `${categories.find((c) => String(c.CategoryId) === String(selectedCategoryId))?.KitchenTypeName || "Category"}`
+            : "All Category Dishes"
+          : selectedDishGroupId !== null
+            ? `${allDishGroups.find((g) => String(g.DishGroupId) === String(selectedDishGroupId))?.DishGroupName || "Dish Group"}`
+            : "All Menu Dishes";
 
     CustomerDisplaySync.syncCart({
       orderContext: orderCtx,
@@ -1175,13 +1459,13 @@ export default function QuickServePOSScreen() {
             label: appliedOrderDiscount.label,
           }
         : discountPercent > 0
-        ? {
-            applied: true,
-            type: "percentage",
-            value: discountPercent,
-            label: `${discountPercent}%`,
-          }
-        : null,
+          ? {
+              applied: true,
+              type: "percentage",
+              value: discountPercent,
+              label: `${discountPercent}%`,
+            }
+          : null,
       gstPercentage: applicableGstPercentage,
       roundOff: 0,
       active: true,
@@ -1250,7 +1534,11 @@ export default function QuickServePOSScreen() {
         };
       }
 
-      if (!groupsMap[gId].items.some((x: any) => String(x.ModifierID) === String(m.ModifierID))) {
+      if (
+        !groupsMap[gId].items.some(
+          (x: any) => String(x.ModifierID) === String(m.ModifierID),
+        )
+      ) {
         groupsMap[gId].items.push(m);
       }
     });
@@ -1270,7 +1558,19 @@ export default function QuickServePOSScreen() {
     setSelectedModifierQuantities((prev) => {
       const currentQty = prev[key] || 0;
       const newQty = Math.max(0, currentQty + delta);
-      if (delta > 0 && group.maxSelect > 0 && groupSelectedCount >= group.maxSelect) {
+      if (delta > 0 && group.maxSelect === 1) {
+        const next = { ...prev };
+        Object.keys(next).forEach((k) => {
+          if (k.endsWith(`_${gId}`)) delete next[k];
+        });
+        next[key] = 1;
+        return next;
+      }
+      if (
+        delta > 0 &&
+        group.maxSelect > 0 &&
+        groupSelectedCount >= group.maxSelect
+      ) {
         return prev;
       }
       return { ...prev, [key]: newQty };
@@ -1284,8 +1584,10 @@ export default function QuickServePOSScreen() {
     if (isSelected) {
       adjustModifierQuantity(mod, gId, -1);
     } else {
-      const group = groupedModifiers.find((g: any) => g.groupId === String(gId));
-      if (group && !group.multiselect) {
+      const group = groupedModifiers.find(
+        (g: any) => g.groupId === String(gId),
+      );
+      if (group && (!group.multiselect || group.maxSelect === 1)) {
         setSelectedModifierQuantities((prev) => {
           const next = { ...prev };
           Object.keys(next).forEach((k) => {
@@ -1301,17 +1603,34 @@ export default function QuickServePOSScreen() {
   };
 
   const addSimpleToCart = (dish: any, overridePrice?: number) => {
-    const itemPrice = overridePrice !== undefined ? overridePrice : Number(dish.Price || dish.currentcost || 0);
-    const currentKitchen = categories.find((k) => k.CategoryId === selectedCategoryId);
-    const kitchenName = dish.KitchenTypeName || currentKitchen?.KitchenTypeName || "KITCHEN";
-    const kitchenCode = dish.KitchenTypeCode || currentKitchen?.KitchenTypeCode || "2";
+    const itemPrice =
+      overridePrice !== undefined
+        ? overridePrice
+        : Number(dish.Price || dish.currentcost || 0);
+    const currentKitchen = categories.find(
+      (k) => k.CategoryId === selectedCategoryId,
+    );
+    const kitchenName =
+      dish.KitchenTypeName || currentKitchen?.KitchenTypeName || "KITCHEN";
+    const kitchenCode =
+      dish.KitchenTypeCode || currentKitchen?.KitchenTypeCode || "2";
 
-    const cartItem: Omit<CartItem, "qty" | "lineItemId"> & { Image?: string; IsVeg?: boolean } = {
+    const cartItem: Omit<CartItem, "qty" | "lineItemId"> & {
+      Image?: string;
+      IsVeg?: boolean;
+    } = {
       id: String(dish.DishId),
       name: dish.Name,
       price: itemPrice,
       basePrice: itemPrice,
-      isServiceCharge: dish.isServiceCharge !== undefined ? Boolean(dish.isServiceCharge) : dish.IsServiceCharge !== undefined ? Boolean(dish.IsServiceCharge) : dish.SVC !== undefined ? Boolean(dish.SVC) : true,
+      isServiceCharge:
+        dish.isServiceCharge !== undefined
+          ? Boolean(dish.isServiceCharge)
+          : dish.IsServiceCharge !== undefined
+            ? Boolean(dish.IsServiceCharge)
+            : dish.SVC !== undefined
+              ? Boolean(dish.SVC)
+              : true,
       isCombo: Boolean(dish.IsCombo),
       takeawayCharge: Number(dish.TakeawayCharge || 0),
       KitchenTypeCode: kitchenCode,
@@ -1360,23 +1679,41 @@ export default function QuickServePOSScreen() {
 
     const modifierPriceTotal = chosenModifiers.reduce(
       (sum, m) => sum + Number(m.Price || 0) * (m.qty || 1),
-      0
+      0,
     );
 
-    const basePrice = Number(selectedDish.Price || selectedDish.currentcost || 0);
+    const basePrice = Number(
+      selectedDish.Price || selectedDish.currentcost || 0,
+    );
     const finalPrice = basePrice + modifierPriceTotal;
 
-    const currentKitchen = categories.find((k) => k.CategoryId === selectedCategoryId);
-    const kitchenName = selectedDish.KitchenTypeName || currentKitchen?.KitchenTypeName || "KITCHEN";
-    const kitchenCode = selectedDish.KitchenTypeCode || currentKitchen?.KitchenTypeCode || "2";
+    const currentKitchen = categories.find(
+      (k) => k.CategoryId === selectedCategoryId,
+    );
+    const kitchenName =
+      selectedDish.KitchenTypeName ||
+      currentKitchen?.KitchenTypeName ||
+      "KITCHEN";
+    const kitchenCode =
+      selectedDish.KitchenTypeCode || currentKitchen?.KitchenTypeCode || "2";
 
-    const cartItem: Omit<CartItem, "qty" | "lineItemId"> & { Image?: string; IsVeg?: boolean } = {
+    const cartItem: Omit<CartItem, "qty" | "lineItemId"> & {
+      Image?: string;
+      IsVeg?: boolean;
+    } = {
       id: String(selectedDish.DishId),
       name: selectedDish.Name,
       price: finalPrice,
       basePrice: basePrice,
       modifiers: chosenModifiers,
-      isServiceCharge: selectedDish.isServiceCharge !== undefined ? Boolean(selectedDish.isServiceCharge) : selectedDish.IsServiceCharge !== undefined ? Boolean(selectedDish.IsServiceCharge) : selectedDish.SVC !== undefined ? Boolean(selectedDish.SVC) : true,
+      isServiceCharge:
+        selectedDish.isServiceCharge !== undefined
+          ? Boolean(selectedDish.isServiceCharge)
+          : selectedDish.IsServiceCharge !== undefined
+            ? Boolean(selectedDish.IsServiceCharge)
+            : selectedDish.SVC !== undefined
+              ? Boolean(selectedDish.SVC)
+              : true,
       isCombo: false,
       takeawayCharge: Number(selectedDish.TakeawayCharge || 0),
       KitchenTypeCode: kitchenCode,
@@ -1411,15 +1748,24 @@ export default function QuickServePOSScreen() {
       return;
     }
 
-    const isComboEnabled = useGeneralSettingsStore.getState().settings.enableCombo !== false;
-    const isItCombo = isComboEnabled && (dish.IsCombo === true || String(dish.IsCombo) === "1" || String(dish.IsCombo) === "true");
+    const isComboEnabled =
+      useGeneralSettingsStore.getState().settings.enableCombo !== false;
+    const isItCombo =
+      isComboEnabled &&
+      (dish.IsCombo === true ||
+        String(dish.IsCombo) === "1" ||
+        String(dish.IsCombo) === "true");
     if (isItCombo) {
       setComboDish(dish);
       setShowComboModal(true);
       return;
     }
 
-    const isItOpenItem = Number(dish.IsOpenItem) === 1 || dish.IsOpenItem === true || dish.IsOpenItem === 'true' || dish.IsOpenItem === '1';
+    const isItOpenItem =
+      Number(dish.IsOpenItem) === 1 ||
+      dish.IsOpenItem === true ||
+      dish.IsOpenItem === "true" ||
+      dish.IsOpenItem === "1";
     if (isItOpenItem) {
       setOpenItemDish(dish);
       setOpenItemPrice(dish.Price > 0 ? String(dish.Price) : "");
@@ -1492,7 +1838,8 @@ export default function QuickServePOSScreen() {
         const avail =
           selectedMember.AvailableCredit !== undefined
             ? Number(selectedMember.AvailableCredit)
-            : Number(selectedMember.CreditLimit || 0) - Number(selectedMember.CurrentBalance || 0);
+            : Number(selectedMember.CreditLimit || 0) -
+              Number(selectedMember.CurrentBalance || 0);
         if (finalTotal > avail) {
           toast.showToast({
             message: `Credit limit exceeded! (Available: $${avail.toFixed(2)})`,
@@ -1512,7 +1859,10 @@ export default function QuickServePOSScreen() {
     // 2. Terminal Payment Flow for YeahPay
     if (normMethod.includes("YEAHPAY")) {
       const pmObj = activePaymodes.find(
-        (p) => String(p.payMode || p.description || "").toUpperCase().trim() === normMethod
+        (p) =>
+          String(p.payMode || p.description || "")
+            .toUpperCase()
+            .trim() === normMethod,
       );
       const deviceSn = (pmObj?.DeviceSN || pmObj?.deviceSn || "").trim();
       const salt = (pmObj?.DeviceSalt || pmObj?.deviceSalt || "").trim();
@@ -1527,11 +1877,17 @@ export default function QuickServePOSScreen() {
 
       setTerminalModalVisible(true);
       setTerminalStatus("processing");
-      setTerminalMessage(`Processing payment on terminal (${deviceSn})...\nWaiting for customer response...`);
+      setTerminalMessage(
+        `Processing payment on terminal (${deviceSn})...\nWaiting for customer response...`,
+      );
 
       const isCard = normMethod.includes("CARD");
-      const endpoint = isCard ? "/api/yeahpay/card-payment" : "/api/yeahpay/paynow-payment";
-      const activeTableId = selectedTable ? String(selectedTable.id || selectedTable.TableId || "") : "";
+      const endpoint = isCard
+        ? "/api/yeahpay/card-payment"
+        : "/api/yeahpay/paynow-payment";
+      const activeTableId = selectedTable
+        ? String(selectedTable.id || selectedTable.TableId || "")
+        : "";
 
       try {
         const token = useAuthStore.getState().token;
@@ -1563,12 +1919,16 @@ export default function QuickServePOSScreen() {
         } else if (responseCode === -1027) {
           setTerminalStatus("cancelled");
           setTerminalMessage("Transaction cancelled on terminal");
-          toast.showToast({ message: "Transaction cancelled on terminal", type: "warning" });
+          toast.showToast({
+            message: "Transaction cancelled on terminal",
+            type: "warning",
+          });
           setTimeout(() => setTerminalModalVisible(false), 1200);
           return;
         } else {
           setTerminalStatus("failed");
-          const errMsg = result.msg || result.error || "Payment declined on terminal";
+          const errMsg =
+            result.msg || result.error || "Payment declined on terminal";
           setTerminalMessage(errMsg);
           toast.showToast({ message: errMsg, type: "error" });
           setTimeout(() => setTerminalModalVisible(false), 1500);
@@ -1576,8 +1936,13 @@ export default function QuickServePOSScreen() {
         }
       } catch (termErr: any) {
         setTerminalStatus("failed");
-        setTerminalMessage(termErr.message || "Failed to communicate with terminal");
-        toast.showToast({ message: "Failed to communicate with terminal", type: "error" });
+        setTerminalMessage(
+          termErr.message || "Failed to communicate with terminal",
+        );
+        toast.showToast({
+          message: "Failed to communicate with terminal",
+          type: "error",
+        });
         setTimeout(() => setTerminalModalVisible(false), 1500);
         return;
       }
@@ -1591,28 +1956,47 @@ export default function QuickServePOSScreen() {
     if (isProcessingPayment) return;
     setIsProcessingPayment(true);
     try {
-      const activeTableId = selectedTable ? String(selectedTable.id || selectedTable.TableId || "") : "";
-      const rawTableName = selectedTable ? String(selectedTable.label || selectedTable.TableNumber || selectedTable.name || "01") : "01";
-      const formattedTableName = rawTableName.toLowerCase().startsWith("table") ? rawTableName : `Table ${rawTableName}`;
+      const activeTableId = selectedTable
+        ? String(selectedTable.id || selectedTable.TableId || "")
+        : "";
+      const rawTableName = selectedTable
+        ? String(
+            selectedTable.label ||
+              selectedTable.TableNumber ||
+              selectedTable.name ||
+              "01",
+          )
+        : "01";
+      const formattedTableName = rawTableName.toLowerCase().startsWith("table")
+        ? rawTableName
+        : `Table ${rawTableName}`;
 
-      const cashierIdent = user?.userName || user?.userId || user?.userCode || "123";
+      const cashierIdent =
+        user?.userName || user?.userId || user?.userCode || "123";
 
       // ⚡ SNAPSHOT CART BEFORE CLEARING (for printing)
       const currentCartSnapshot = [...cartItems];
 
       // ⚡ Unique checkout session ID for idempotency & deduplication
-      const quickServeSettlementId = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        const v = c === "x" ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-      });
+      const quickServeSettlementId =
+        "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          const v = c === "x" ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
 
       // ⚡ INSTANT OPTIMISTIC CLEAR — wipe cart immediately so UI feels instant with ZERO delay
-      const targetCtx = useCartStore.getState().currentContextId || getContextId(useOrderContextStore.getState().currentOrder);
+      const targetCtx =
+        useCartStore.getState().currentContextId ||
+        getContextId(useOrderContextStore.getState().currentOrder);
       if (targetCtx) {
-        useCartStore.getState().setCartItems(targetCtx, [], true, "QUICK_SERVE_PAID_COMPLETE");
+        useCartStore
+          .getState()
+          .setCartItems(targetCtx, [], true, "QUICK_SERVE_PAID_COMPLETE");
       }
-      useCartStore.getState().clearTableSession(activeTableId, selectedSection, formattedTableName);
+      useCartStore
+        .getState()
+        .clearTableSession(activeTableId, selectedSection, formattedTableName);
       useCartStore.setState((state) => {
         const nextCarts = { ...state.carts };
         const nextCartQtyMap = { ...state.cartQtyMap };
@@ -1621,7 +2005,11 @@ export default function QuickServePOSScreen() {
           nextCartQtyMap[targetCtx] = {};
         }
         Object.keys(nextCarts).forEach((k) => {
-          if (activeTableId && (k.includes(activeTableId) || k.toLowerCase().includes(activeTableId.toLowerCase()))) {
+          if (
+            activeTableId &&
+            (k.includes(activeTableId) ||
+              k.toLowerCase().includes(activeTableId.toLowerCase()))
+          ) {
             nextCarts[k] = [];
             nextCartQtyMap[k] = {};
           }
@@ -1629,7 +2017,10 @@ export default function QuickServePOSScreen() {
         return {
           carts: nextCarts,
           cartQtyMap: nextCartQtyMap,
-          lastLocalUpdate: { ...state.lastLocalUpdate, ...(targetCtx ? { [targetCtx]: Date.now() + 15000 } : {}) },
+          lastLocalUpdate: {
+            ...state.lastLocalUpdate,
+            ...(targetCtx ? { [targetCtx]: Date.now() + 15000 } : {}),
+          },
         };
       });
 
@@ -1676,17 +2067,24 @@ export default function QuickServePOSScreen() {
         headers: {
           "Content-Type": "application/json",
           "X-Request-ID": quickServeSettlementId,
-          ...(useAuthStore.getState().token ? { Authorization: `Bearer ${useAuthStore.getState().token}` } : {}),
+          ...(useAuthStore.getState().token
+            ? { Authorization: `Bearer ${useAuthStore.getState().token}` }
+            : {}),
         },
         body: JSON.stringify(saleData),
       });
 
       const resJson = await res.json();
       if (!res.ok && !resJson.success) {
-        throw new Error(resJson.error || resJson.message || "Failed to save transaction to sales report");
+        throw new Error(
+          resJson.error ||
+            resJson.message ||
+            "Failed to save transaction to sales report",
+        );
       }
 
-      const generatedBillNo = resJson.billNo || resJson.orderId || quickServeToken;
+      const generatedBillNo =
+        resJson.billNo || resJson.orderId || quickServeToken;
 
       setIsProcessingPayment(false);
       generatePosOrderId();
@@ -1710,16 +2108,22 @@ export default function QuickServePOSScreen() {
         method: selectedPaymentMethod,
       });
 
-      const effectiveTableNo = isTakeawayOrder ? "Takeaway" : formattedTableName;
+      const effectiveTableNo = isTakeawayOrder
+        ? "Takeaway"
+        : formattedTableName;
       const effectiveTableId = isTakeawayOrder ? "takeaway" : activeTableId;
-      const effectiveTakeawayNo = isTakeawayOrder ? (generatedBillNo ? String(generatedBillNo).slice(-4) : "1") : undefined;
+      const effectiveTakeawayNo = isTakeawayOrder
+        ? generatedBillNo
+          ? String(generatedBillNo).slice(-4)
+          : "1"
+        : undefined;
 
       // Prepare order context & receipt data for background printing
       const orderContextObj = {
         orderType: isTakeawayOrder ? "TAKEAWAY" : "DINE_IN",
         tableNo: effectiveTableNo,
         tableId: effectiveTableId,
-        section: isTakeawayOrder ? "TAKEAWAY" : (selectedSection || "Section 1"),
+        section: isTakeawayOrder ? "TAKEAWAY" : selectedSection || "Section 1",
         takeawayNo: effectiveTakeawayNo,
         isQuickServe: true,
       };
@@ -1752,7 +2156,8 @@ export default function QuickServePOSScreen() {
         const liveSettings = useGeneralSettingsStore.getState().settings || {};
         const isKDSEnabled = liveSettings.enableKDS !== false;
         const isKOTEnabled = liveSettings.enableKOT !== false;
-        const isKDSPrintEnabled = isKDSEnabled && liveSettings.enableKDSPrint !== false;
+        const isKDSPrintEnabled =
+          isKDSEnabled && liveSettings.enableKDSPrint !== false;
         const isReceiptPrintEnabled = liveSettings.enableReceiptPrint !== false;
 
         if (isKDSEnabled && socket) {
@@ -1760,7 +2165,10 @@ export default function QuickServePOSScreen() {
             socket.emit("new_order", {
               orderId: generatedBillNo,
               context: orderContextObj,
-              items: currentCartSnapshot.map((i: any) => ({ ...i, status: "SENT" })),
+              items: currentCartSnapshot.map((i: any) => ({
+                ...i,
+                status: "SENT",
+              })),
               createdAt: Date.now(),
             });
           } catch (sErr) {
@@ -1777,10 +2185,13 @@ export default function QuickServePOSScreen() {
               currentCartSnapshot,
               false,
               cashierIdent,
-              true // skipDuplicateGuard: cashier direct flow is authoritative
+              true, // skipDuplicateGuard: cashier direct flow is authoritative
             );
           } catch (kotErr) {
-            console.error("[QuickServe] Automatic KOT / KDS Print Error:", kotErr);
+            console.error(
+              "[QuickServe] Automatic KOT / KDS Print Error:",
+              kotErr,
+            );
           }
         }
 
@@ -1789,24 +2200,36 @@ export default function QuickServePOSScreen() {
           try {
             await UniversalPrinter.smartPrint(
               receiptPrintData,
-              user?.userId || "SYSTEM"
+              user?.userId || "SYSTEM",
             );
           } catch (billErr) {
-            console.error("[QuickServe] Automatic Receipt Print Error:", billErr);
+            console.error(
+              "[QuickServe] Automatic Receipt Print Error:",
+              billErr,
+            );
           }
         }
 
         // 4. Background Table Auto-Advance (for Dine-In only)
         if (!isTakeawayOrder) {
           try {
-            const updatedTables = await fetch(`${API_URL}/api/tables/all`).then((r) => r.json());
+            const updatedTables = await fetch(`${API_URL}/api/tables/all`).then(
+              (r) => r.json(),
+            );
             if (Array.isArray(updatedTables) && updatedTables.length > 0) {
               setAllMasterTables(updatedTables);
               const freeTables = updatedTables.filter(
-                (t: any) => t.Status === 0 || t.Status === null || t.Status === undefined || String(t.Status) === "0"
+                (t: any) =>
+                  t.Status === 0 ||
+                  t.Status === null ||
+                  t.Status === undefined ||
+                  String(t.Status) === "0",
               );
               if (freeTables.length > 0) {
-                const nextFree = freeTables.find((t: any) => String(t.id || t.TableId) !== activeTableId) || freeTables[0];
+                const nextFree =
+                  freeTables.find(
+                    (t: any) => String(t.id || t.TableId) !== activeTableId,
+                  ) || freeTables[0];
                 selectQuickServeTable(nextFree, true);
               }
             }
@@ -1815,7 +2238,6 @@ export default function QuickServePOSScreen() {
           }
         }
       })().catch(console.error);
-
     } catch (err: any) {
       console.error("Payment error:", err);
       setIsProcessingPayment(false);
@@ -1832,20 +2254,35 @@ export default function QuickServePOSScreen() {
     const raw = cat.Image || cat.ImagePath || cat.CategoryLogo;
     if (raw) return getImageUrl(raw) || ALL_ITEMS_IMAGE;
     const n = (cat.KitchenTypeName || cat.CategoryName || "").toLowerCase();
-    if (n.includes("chinese")) return "https://images.unsplash.com/photo-1585032226651-759b368d7246?w=200&auto=format&fit=crop&q=80";
-    if (n.includes("south")) return "https://images.unsplash.com/photo-1630383249896-424e482df921?w=200&auto=format&fit=crop&q=80";
-    if (n.includes("north") || n.includes("indian")) return "https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=200&auto=format&fit=crop&q=80";
-    if (n.includes("beverage") || n.includes("drink")) return "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=200&auto=format&fit=crop&q=80";
-    if (n.includes("kebab")) return "https://images.unsplash.com/photo-1529193591184-b1d58069ecdd?w=200&auto=format&fit=crop&q=80";
-    if (n.includes("dessert") || n.includes("sweet")) return "https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=200&auto=format&fit=crop&q=80";
+    if (n.includes("chinese"))
+      return "https://images.unsplash.com/photo-1585032226651-759b368d7246?w=200&auto=format&fit=crop&q=80";
+    if (n.includes("south"))
+      return "https://images.unsplash.com/photo-1630383249896-424e482df921?w=200&auto=format&fit=crop&q=80";
+    if (n.includes("north") || n.includes("indian"))
+      return "https://images.unsplash.com/photo-1585937421612-70a008356fbe?w=200&auto=format&fit=crop&q=80";
+    if (n.includes("beverage") || n.includes("drink"))
+      return "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=200&auto=format&fit=crop&q=80";
+    if (n.includes("kebab"))
+      return "https://images.unsplash.com/photo-1529193591184-b1d58069ecdd?w=200&auto=format&fit=crop&q=80";
+    if (n.includes("dessert") || n.includes("sweet"))
+      return "https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=200&auto=format&fit=crop&q=80";
     return "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=200&auto=format&fit=crop&q=80";
   };
 
   const getCategoryCount = (cat: any) => {
     if (!cat) return 0;
-    const catIdStr = String(typeof cat === "object" ? cat.CategoryId || "" : cat);
-    const foundCat = typeof cat === "object" ? cat : categories.find((c) => String(c.CategoryId) === catIdStr);
-    const catName = (foundCat?.KitchenTypeName || foundCat?.CategoryName || "").toLowerCase();
+    const catIdStr = String(
+      typeof cat === "object" ? cat.CategoryId || "" : cat,
+    );
+    const foundCat =
+      typeof cat === "object"
+        ? cat
+        : categories.find((c) => String(c.CategoryId) === catIdStr);
+    const catName = (
+      foundCat?.KitchenTypeName ||
+      foundCat?.CategoryName ||
+      ""
+    ).toLowerCase();
 
     const count = dishes.filter((d) => {
       const dishCatId = String(d.CategoryId || "");
@@ -1853,7 +2290,12 @@ export default function QuickServePOSScreen() {
       const dishKitchenCode = String(d.KitchenTypeCode || "");
       const dishKitchenName = (d.KitchenTypeName || "").toLowerCase();
 
-      if (catIdStr && (dishCatId === catIdStr || dishKitchenId === catIdStr || dishKitchenCode === catIdStr)) {
+      if (
+        catIdStr &&
+        (dishCatId === catIdStr ||
+          dishKitchenId === catIdStr ||
+          dishKitchenCode === catIdStr)
+      ) {
         return true;
       }
       if (catName && dishKitchenName && dishKitchenName === catName) {
@@ -1870,7 +2312,11 @@ export default function QuickServePOSScreen() {
       const secKey = sectionName.toLowerCase();
       const filtered = loadedTables.filter((t) => {
         const s = String(t.DiningSection || t.section || "").toLowerCase();
-        if (secKey.includes("takeaway")) return s.includes("takeaway") || String(t.TableName || t.name || "").startsWith("PU");
+        if (secKey.includes("takeaway"))
+          return (
+            s.includes("takeaway") ||
+            String(t.TableName || t.name || "").startsWith("PU")
+          );
         if (secKey.includes("1")) return s.includes("1");
         if (secKey.includes("2")) return s.includes("2");
         if (secKey.includes("3")) return s.includes("3");
@@ -1880,7 +2326,10 @@ export default function QuickServePOSScreen() {
     }
 
     if (sectionName === "Takeaway") {
-      return Array.from({ length: 10 }).map((_, i) => ({ id: `pu_${i+1}`, name: `PU${i + 1}` }));
+      return Array.from({ length: 10 }).map((_, i) => ({
+        id: `pu_${i + 1}`,
+        name: `PU${i + 1}`,
+      }));
     }
     return [
       { id: "36", name: "36", isOvertime: true },
@@ -1901,22 +2350,38 @@ export default function QuickServePOSScreen() {
     const isCurrentlyTW = currentOrder?.orderType === "TAKEAWAY";
     const newOrderType = isCurrentlyTW ? "DINE_IN" : "TAKEAWAY";
 
-    const rawTableLabel = selectedTable ? String(selectedTable.label || selectedTable.TableNumber || selectedTable.name || "01") : "01";
-    const defaultDineInTable = rawTableLabel.toLowerCase().startsWith("table") ? rawTableLabel : `Table ${rawTableLabel}`;
+    const rawTableLabel = selectedTable
+      ? String(
+          selectedTable.label ||
+            selectedTable.TableNumber ||
+            selectedTable.name ||
+            "01",
+        )
+      : "01";
+    const defaultDineInTable = rawTableLabel.toLowerCase().startsWith("table")
+      ? rawTableLabel
+      : `Table ${rawTableLabel}`;
 
     const updatedContext = {
       ...(currentOrder || {}),
       orderType: newOrderType as "DINE_IN" | "TAKEAWAY",
-      section: isCurrentlyTW ? (selectedSection || "SECTION_1") : "TAKEAWAY",
+      section: isCurrentlyTW ? selectedSection || "SECTION_1" : "TAKEAWAY",
       tableNo: isCurrentlyTW ? defaultDineInTable : "Takeaway",
-      tableId: isCurrentlyTW ? (selectedTable ? String(selectedTable.id || selectedTable.TableId || "1") : "1") : "takeaway",
+      tableId: isCurrentlyTW
+        ? selectedTable
+          ? String(selectedTable.id || selectedTable.TableId || "1")
+          : "1"
+        : "takeaway",
       takeawayNo: isCurrentlyTW ? undefined : "1",
     };
 
     useOrderContextStore.getState().setOrderContext(updatedContext);
 
     toast.showToast({
-      message: newOrderType === "TAKEAWAY" ? "🥡 Switched to Takeaway (TW)" : "🍽️ Switched to Dine In",
+      message:
+        newOrderType === "TAKEAWAY"
+          ? "🥡 Switched to Takeaway (TW)"
+          : "🍽️ Switched to Dine In",
       type: "info",
     });
   };
@@ -1949,7 +2414,10 @@ export default function QuickServePOSScreen() {
           >
             <Image
               source={require("../assets/images/quick_serve_neon_icon_cropped.png")}
-              style={[styles.neonLogoImage, isMobile && styles.neonLogoImageMobile]}
+              style={[
+                styles.neonLogoImage,
+                isMobile && styles.neonLogoImageMobile,
+              ]}
               contentFit="contain"
             />
           </Pressable>
@@ -1962,7 +2430,12 @@ export default function QuickServePOSScreen() {
         {/* SEARCH BAR (Hidden on tiny mobile or compacted) */}
         {!isMobile && (
           <View style={styles.searchContainer}>
-            <Ionicons name="search-outline" size={18} color="#94A3B8" style={{ marginRight: 8 }} />
+            <Ionicons
+              name="search-outline"
+              size={18}
+              color="#94A3B8"
+              style={{ marginRight: 8 }}
+            />
             <TextInput
               style={styles.searchInput}
               placeholder="Search dishes by name or code..."
@@ -1982,50 +2455,72 @@ export default function QuickServePOSScreen() {
         <View style={styles.navRight}>
           {showLoyalty && isMobile && (
             <TouchableOpacity
-              style={[styles.summaryActionBtn, { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" }]}
+              style={[
+                styles.summaryActionBtn,
+                { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" },
+              ]}
               onPress={() => setShowLoyaltyModal(true)}
               activeOpacity={0.8}
             >
               <Ionicons name="ribbon-outline" size={14} color="#10B981" />
-              <Text style={[styles.summaryActionBtnText, { color: "#10B981" }]}>Loyalty</Text>
+              <Text style={[styles.summaryActionBtnText, { color: "#10B981" }]}>
+                Loyalty
+              </Text>
             </TouchableOpacity>
           )}
 
           <TouchableOpacity
-            style={[styles.summaryActionBtn, { backgroundColor: "#FFF7ED", borderColor: "#FFEDD5" }]}
+            style={[
+              styles.summaryActionBtn,
+              { backgroundColor: "#FFF7ED", borderColor: "#FFEDD5" },
+            ]}
             onPress={() => setShowDiscountTypeModal(true)}
             activeOpacity={0.8}
           >
             <Ionicons name="pricetag-outline" size={14} color="#FF5A16" />
-            <Text style={[styles.summaryActionBtnText, { color: "#FF5A16" }]}>Discount</Text>
+            <Text style={[styles.summaryActionBtnText, { color: "#FF5A16" }]}>
+              Discount
+            </Text>
           </TouchableOpacity>
 
           {showRewardPoints && isMobile && (
             <TouchableOpacity
-              style={[styles.summaryActionBtn, { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" }]}
+              style={[
+                styles.summaryActionBtn,
+                { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" },
+              ]}
               onPress={() => setShowRewardModal(true)}
               activeOpacity={0.8}
             >
               <Ionicons name="star-outline" size={14} color="#D97706" />
-              <Text style={[styles.summaryActionBtnText, { color: "#D97706" }]}>Reward Points</Text>
+              <Text style={[styles.summaryActionBtnText, { color: "#D97706" }]}>
+                Reward Points
+              </Text>
             </TouchableOpacity>
           )}
 
           {showPromoCode && isMobile && (
             <TouchableOpacity
-              style={[styles.summaryActionBtn, { backgroundColor: "#F3E8FF", borderColor: "#E9D5FF" }]}
+              style={[
+                styles.summaryActionBtn,
+                { backgroundColor: "#F3E8FF", borderColor: "#E9D5FF" },
+              ]}
               onPress={() => setShowPromoModal(true)}
               activeOpacity={0.8}
             >
               <Ionicons name="barcode-outline" size={14} color="#9333EA" />
-              <Text style={[styles.summaryActionBtnText, { color: "#9333EA" }]}>Promo Code</Text>
+              <Text style={[styles.summaryActionBtnText, { color: "#9333EA" }]}>
+                Promo Code
+              </Text>
             </TouchableOpacity>
           )}
 
           <TouchableOpacity
             style={[
               styles.orderTypePill,
-              isTakeawayOrder ? styles.orderTypePillTW : styles.orderTypePillDineIn,
+              isTakeawayOrder
+                ? styles.orderTypePillTW
+                : styles.orderTypePillDineIn,
             ]}
             onPress={toggleOrderType}
             activeOpacity={0.8}
@@ -2036,7 +2531,12 @@ export default function QuickServePOSScreen() {
               color="#FF5A16"
               style={{ marginRight: 6 }}
             />
-            <Text style={[styles.orderTypePillText, { color: isTakeawayOrder ? "#FF5A16" : "#0F172A" }]}>
+            <Text
+              style={[
+                styles.orderTypePillText,
+                { color: isTakeawayOrder ? "#FF5A16" : "#0F172A" },
+              ]}
+            >
               {isTakeawayOrder ? "Takeaway" : "Dine In"}
             </Text>
           </TouchableOpacity>
@@ -2052,18 +2552,30 @@ export default function QuickServePOSScreen() {
             <View style={styles.tableOrangeCircle}>
               <Text style={styles.tableOrangeCircleText}>
                 {selectedTable
-                  ? String(selectedTable.label || selectedTable.TableNumber || selectedTable.id || "1").replace(/[^0-9]/g, "") || "1"
+                  ? String(
+                      selectedTable.label ||
+                        selectedTable.TableNumber ||
+                        selectedTable.id ||
+                        "1",
+                    ).replace(/[^0-9]/g, "") || "1"
                   : "1"}
               </Text>
             </View>
             <Text style={styles.tableNoPillText}>
               {selectedTable
-                ? String(selectedTable.label || selectedTable.TableNumber || "").toLowerCase().startsWith("table")
+                ? String(selectedTable.label || selectedTable.TableNumber || "")
+                    .toLowerCase()
+                    .startsWith("table")
                   ? String(selectedTable.label || selectedTable.TableNumber)
                   : `Table ${selectedTable.label || selectedTable.TableNumber || "01"}`
                 : "Table 01"}
             </Text>
-            <Ionicons name="chevron-down" size={13} color="#FF5A16" style={{ marginLeft: 4 }} />
+            <Ionicons
+              name="chevron-down"
+              size={13}
+              color="#FF5A16"
+              style={{ marginLeft: 4 }}
+            />
           </TouchableOpacity>
         </View>
       </View>
@@ -2072,7 +2584,12 @@ export default function QuickServePOSScreen() {
       {isMobile && (
         <View style={styles.mobileSearchWrapper}>
           <View style={styles.mobileSearchContainer}>
-            <Ionicons name="search-outline" size={16} color="#94A3B8" style={{ marginRight: 6 }} />
+            <Ionicons
+              name="search-outline"
+              size={16}
+              color="#94A3B8"
+              style={{ marginRight: 6 }}
+            />
             <TextInput
               style={styles.mobileSearchInput}
               placeholder="Search dishes..."
@@ -2093,7 +2610,10 @@ export default function QuickServePOSScreen() {
       {isMobile && (
         <View style={styles.mobileTabBarContainer}>
           <TouchableOpacity
-            style={[styles.mobileTabButton, mobileActiveTab === "dishes" && styles.mobileTabButtonActive]}
+            style={[
+              styles.mobileTabButton,
+              mobileActiveTab === "dishes" && styles.mobileTabButtonActive,
+            ]}
             onPress={() => setMobileActiveTab("dishes")}
           >
             <Ionicons
@@ -2102,13 +2622,22 @@ export default function QuickServePOSScreen() {
               color={mobileActiveTab === "dishes" ? "#FF5A16" : "#64748B"}
               style={{ marginRight: 5 }}
             />
-            <Text style={[styles.mobileTabButtonText, mobileActiveTab === "dishes" && styles.mobileTabButtonTextActive]}>
+            <Text
+              style={[
+                styles.mobileTabButtonText,
+                mobileActiveTab === "dishes" &&
+                  styles.mobileTabButtonTextActive,
+              ]}
+            >
               Menu Dishes
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.mobileTabButton, mobileActiveTab === "groups" && styles.mobileTabButtonActive]}
+            style={[
+              styles.mobileTabButton,
+              mobileActiveTab === "groups" && styles.mobileTabButtonActive,
+            ]}
             onPress={() => setMobileActiveTab("groups")}
           >
             <Ionicons
@@ -2117,13 +2646,22 @@ export default function QuickServePOSScreen() {
               color={mobileActiveTab === "groups" ? "#FF5A16" : "#64748B"}
               style={{ marginRight: 5 }}
             />
-            <Text style={[styles.mobileTabButtonText, mobileActiveTab === "groups" && styles.mobileTabButtonTextActive]}>
+            <Text
+              style={[
+                styles.mobileTabButtonText,
+                mobileActiveTab === "groups" &&
+                  styles.mobileTabButtonTextActive,
+              ]}
+            >
               {leftPanelView === "category" ? "Categories" : "Groups"}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.mobileTabButton, mobileActiveTab === "order" && styles.mobileTabButtonActive]}
+            style={[
+              styles.mobileTabButton,
+              mobileActiveTab === "order" && styles.mobileTabButtonActive,
+            ]}
             onPress={() => setMobileActiveTab("order")}
           >
             <Ionicons
@@ -2132,7 +2670,12 @@ export default function QuickServePOSScreen() {
               color={mobileActiveTab === "order" ? "#FF5A16" : "#64748B"}
               style={{ marginRight: 5 }}
             />
-            <Text style={[styles.mobileTabButtonText, mobileActiveTab === "order" && styles.mobileTabButtonTextActive]}>
+            <Text
+              style={[
+                styles.mobileTabButtonText,
+                mobileActiveTab === "order" && styles.mobileTabButtonTextActive,
+              ]}
+            >
               Cart ({cartItems.length})
             </Text>
           </TouchableOpacity>
@@ -2142,1006 +2685,1612 @@ export default function QuickServePOSScreen() {
       {/* 3-COLUMN MAIN BODY */}
       {quickServeModeEnabled ? (
         <>
-          <View style={[styles.mainBody3Column, isMobile && styles.mainBodyMobile, isTablet && styles.mainBodyTablet]}>
+          <View
+            style={[
+              styles.mainBody3Column,
+              isMobile && styles.mainBodyMobile,
+              isTablet && styles.mainBodyTablet,
+            ]}
+          >
             {/* ================= COLUMN 1: LEFT SIDE → CURRENT ORDER / CART ================= */}
             {(!isMobile || mobileActiveTab === "order") && (
-            <View style={[styles.leftCartColumn, isMobile && styles.leftCartColumnMobile, isTablet && styles.leftCartColumnTablet]}>
-            {/* CART HEADER BANNER */}
-            <View style={styles.cartHeaderBanner}>
-              <View style={styles.cartHeaderLeft}>
-                <Ionicons name="cart" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.cartHeaderTitle}>Current Order</Text>
-                <View style={styles.cartHeaderBadge}>
-                  <Text style={styles.cartHeaderBadgeText}>{cartItems.length}</Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                onPress={() => clearCart()}
-                style={styles.clearCartBtn}
-                activeOpacity={0.8}
+              <View
+                style={[
+                  styles.leftCartColumn,
+                  isMobile && styles.leftCartColumnMobile,
+                  isTablet && styles.leftCartColumnTablet,
+                ]}
               >
-                <Ionicons name="trash-outline" size={13} color="#FFFFFF" style={{ marginRight: 3 }} />
-                <Text style={styles.clearCartText}>Clear</Text>
-              </TouchableOpacity>
-            </View>
+                {/* CART HEADER BANNER */}
+                <View style={styles.cartHeaderBanner}>
+                  <View style={styles.cartHeaderLeft}>
+                    <Ionicons
+                      name="cart"
+                      size={16}
+                      color="#FFFFFF"
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.cartHeaderTitle}>Current Order</Text>
+                    <View style={styles.cartHeaderBadge}>
+                      <Text style={styles.cartHeaderBadgeText}>
+                        {cartItems.length}
+                      </Text>
+                    </View>
+                  </View>
 
-            {/* CART ITEMS LIST */}
-            <ScrollView style={styles.cartItemsScroll} showsVerticalScrollIndicator={false}>
-              {cartItems.length === 0 ? (
-                <View style={styles.emptyCartBox}>
-                  <Ionicons name="basket-outline" size={40} color="#CBD5E1" />
-                  <Text style={styles.emptyCartTitle}>Order cart is empty</Text>
-                  <Text style={styles.emptyCartSub}>Click + on dishes to add them to order</Text>
+                  <TouchableOpacity
+                    onPress={() => clearCart()}
+                    style={styles.clearCartBtn}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={13}
+                      color="#FFFFFF"
+                      style={{ marginRight: 3 }}
+                    />
+                    <Text style={styles.clearCartText}>Clear</Text>
+                  </TouchableOpacity>
                 </View>
-              ) : (
-                cartItems.map((item, idx) => {
-                  const itemPrice = Number(item.price || 0);
-                  const itemQty = Number(item.qty || 1);
-                  const itemTotal = itemPrice * itemQty;
 
-                  // Extract combo selections text list if present
-                  const rawComboSelections = item.comboSelections || (item as any).ComboSelections || (item as any).comboItems;
-                  const comboLines: string[] = [];
-                  if (Array.isArray(rawComboSelections) && rawComboSelections.length > 0) {
-                    rawComboSelections.forEach((group: any) => {
-                      const groupName = group.groupName || group.GroupName || "";
-                      const groupItems = group.items || group.options || group.Options || [];
-                      if (Array.isArray(groupItems) && groupItems.length > 0) {
-                        const names = groupItems.map((i: any) => (typeof i === "string" ? i : i.name || i.DishName || i.Name)).filter(Boolean).join(", ");
-                        if (names) {
-                          comboLines.push(groupName ? `${groupName}: ${names}` : names);
-                        }
-                      } else if (typeof group === "string") {
-                        comboLines.push(group);
-                      }
-                    });
-                  }
+                {/* CART ITEMS LIST */}
+                <ScrollView
+                  style={styles.cartItemsScroll}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {cartItems.length === 0 ? (
+                    <View style={styles.emptyCartBox}>
+                      <Ionicons
+                        name="basket-outline"
+                        size={40}
+                        color="#CBD5E1"
+                      />
+                      <Text style={styles.emptyCartTitle}>
+                        Order cart is empty
+                      </Text>
+                      <Text style={styles.emptyCartSub}>
+                        Click + on dishes to add them to order
+                      </Text>
+                    </View>
+                  ) : (
+                    cartItems.map((item, idx) => {
+                      const itemPrice = Number(item.price || 0);
+                      const itemQty = Number(item.qty || 1);
+                      const itemTotal = itemPrice * itemQty;
 
-                  // Extract modifiers text list if present
-                  const rawModifiers = item.modifiers || (item as any).Modifiers;
-                  const modifierLines: string[] = [];
-                  if (Array.isArray(rawModifiers) && rawModifiers.length > 0) {
-                    rawModifiers.forEach((m: any) => {
-                      const mName = typeof m === "string" ? m : m.ModifierName || m.modifierName || m.name || "";
-                      if (mName) modifierLines.push(mName);
-                    });
-                  }
-
-                  return (
-                    <View key={item.lineItemId || idx} style={styles.cartItemCard}>
-                      <View style={styles.cartItemInfo}>
-                        <Text style={styles.cartItemName} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-
-                        {/* COMBO SELECTIONS SUBTEXT */}
-                        {comboLines.length > 0 && (
-                          <View style={styles.cartSubDetailWrap}>
-                            {comboLines.map((lineText, cIdx) => (
-                              <Text key={cIdx} style={styles.cartSubDetailText} numberOfLines={1}>
-                                • {lineText}
-                              </Text>
-                            ))}
-                          </View>
-                        )}
-
-                        {/* MODIFIERS SUBTEXT */}
-                        {modifierLines.length > 0 && (
-                          <View style={styles.cartSubDetailWrap}>
-                            {modifierLines.map((modText, mIdx) => (
-                              <Text key={mIdx} style={styles.cartSubDetailText} numberOfLines={1}>
-                                + {modText}
-                              </Text>
-                            ))}
-                          </View>
-                        )}
-                      </View>
-
-                      {/* QTY CONTROLS PILL */}
-                      <View style={styles.qtyControlPill}>
-                        <TouchableOpacity
-                          style={styles.qtyBtnMinus}
-                          onPress={() => {
-                            if (itemQty > 1) {
-                              updateCartItemQty(item.lineItemId, itemQty - 1);
-                            } else {
-                              removeFromCartGlobal(item.lineItemId);
+                      // Extract combo selections text list if present
+                      const rawComboSelections =
+                        item.comboSelections ||
+                        (item as any).ComboSelections ||
+                        (item as any).comboItems;
+                      const comboLines: string[] = [];
+                      if (
+                        Array.isArray(rawComboSelections) &&
+                        rawComboSelections.length > 0
+                      ) {
+                        rawComboSelections.forEach((group: any) => {
+                          const groupName =
+                            group.groupName || group.GroupName || "";
+                          const groupItems =
+                            group.items || group.options || group.Options || [];
+                          if (
+                            Array.isArray(groupItems) &&
+                            groupItems.length > 0
+                          ) {
+                            const names = groupItems
+                              .map((i: any) =>
+                                typeof i === "string"
+                                  ? i
+                                  : i.name || i.DishName || i.Name,
+                              )
+                              .filter(Boolean)
+                              .join(", ");
+                            if (names) {
+                              comboLines.push(
+                                groupName ? `${groupName}: ${names}` : names,
+                              );
                             }
-                          }}
+                          } else if (typeof group === "string") {
+                            comboLines.push(group);
+                          }
+                        });
+                      }
+
+                      // Extract modifiers text list if present
+                      const rawModifiers =
+                        item.modifiers || (item as any).Modifiers;
+                      const modifierLines: string[] = [];
+                      if (
+                        Array.isArray(rawModifiers) &&
+                        rawModifiers.length > 0
+                      ) {
+                        rawModifiers.forEach((m: any) => {
+                          const mName =
+                            typeof m === "string"
+                              ? m
+                              : m.ModifierName ||
+                                m.modifierName ||
+                                m.name ||
+                                "";
+                          if (mName) modifierLines.push(mName);
+                        });
+                      }
+
+                      return (
+                        <View
+                          key={item.lineItemId || idx}
+                          style={styles.cartItemCard}
                         >
-                          <Ionicons name="remove" size={12} color="#334155" />
+                          <View style={styles.cartItemInfo}>
+                            <Text style={styles.cartItemName} numberOfLines={1}>
+                              {item.name}
+                            </Text>
+
+                            {/* COMBO SELECTIONS SUBTEXT */}
+                            {comboLines.length > 0 && (
+                              <View style={styles.cartSubDetailWrap}>
+                                {comboLines.map((lineText, cIdx) => (
+                                  <Text
+                                    key={cIdx}
+                                    style={styles.cartSubDetailText}
+                                    numberOfLines={1}
+                                  >
+                                    • {lineText}
+                                  </Text>
+                                ))}
+                              </View>
+                            )}
+
+                            {/* MODIFIERS SUBTEXT */}
+                            {modifierLines.length > 0 && (
+                              <View style={styles.cartSubDetailWrap}>
+                                {modifierLines.map((modText, mIdx) => (
+                                  <Text
+                                    key={mIdx}
+                                    style={styles.cartSubDetailText}
+                                    numberOfLines={1}
+                                  >
+                                    + {modText}
+                                  </Text>
+                                ))}
+                              </View>
+                            )}
+                          </View>
+
+                          {/* QTY CONTROLS PILL */}
+                          <View style={styles.qtyControlPill}>
+                            <TouchableOpacity
+                              style={styles.qtyBtnMinus}
+                              onPress={() => {
+                                if (itemQty > 1) {
+                                  updateCartItemQty(
+                                    item.lineItemId,
+                                    itemQty - 1,
+                                  );
+                                } else {
+                                  removeFromCartGlobal(item.lineItemId);
+                                }
+                              }}
+                            >
+                              <Ionicons
+                                name="remove"
+                                size={12}
+                                color="#334155"
+                              />
+                            </TouchableOpacity>
+
+                            <Text style={styles.qtyNumText}>{itemQty}</Text>
+
+                            <TouchableOpacity
+                              style={styles.qtyBtnPlus}
+                              onPress={() =>
+                                updateCartItemQty(item.lineItemId, itemQty + 1)
+                              }
+                            >
+                              <Ionicons name="add" size={12} color="#334155" />
+                            </TouchableOpacity>
+                          </View>
+
+                          <Text style={styles.cartItemTotalText}>
+                            ${itemTotal.toFixed(2)}
+                          </Text>
+
+                          <TouchableOpacity
+                            onPress={() =>
+                              removeFromCartGlobal(item.lineItemId)
+                            }
+                            style={styles.deleteItemBtn}
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={14}
+                              color="#EF4444"
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })
+                  )}
+                </ScrollView>
+
+                {/* CART TOTALS & PAYMENT FOOTER */}
+                <View style={styles.cartFooterArea}>
+                  {cartItems.length > 0 && (
+                    <>
+                      <View style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Subtotal</Text>
+                        <Text style={styles.summaryValue}>
+                          ${subtotal.toFixed(2)}
+                        </Text>
+                      </View>
+
+                      {discountAmount > 0 && (
+                        <View style={styles.summaryRow}>
+                          <Text
+                            style={[styles.summaryLabel, { color: "#FF5A16" }]}
+                          >
+                            Discount{" "}
+                            {appliedOrderDiscount?.label
+                              ? `(${appliedOrderDiscount.label})`
+                              : discountPercent > 0
+                                ? `(${discountPercent}%)`
+                                : ""}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.summaryValue,
+                              { color: "#FF5A16", fontFamily: Fonts.bold },
+                            ]}
+                          >
+                            -${discountAmount.toFixed(2)}
+                          </Text>
+                        </View>
+                      )}
+
+                      {applicableScPercentage > 0 &&
+                        (scEligibleSubtotal > 0 || serviceChargeAmount > 0) && (
+                          <View style={styles.summaryRow}>
+                            <Text style={styles.summaryLabel}>
+                              {isTakeawayOrder
+                                ? "TW Service Charge"
+                                : "Service Charge"}{" "}
+                              ({applicableScPercentage}%)
+                            </Text>
+                            <Text style={styles.summaryValue}>
+                              ${serviceChargeAmount.toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+
+                      {totalTakeawayChargesAmount > 0 && (
+                        <View style={styles.summaryRow}>
+                          <Text style={styles.summaryLabel}>
+                            Takeaway Charge
+                          </Text>
+                          <Text style={styles.summaryValue}>
+                            ${totalTakeawayChargesAmount.toFixed(2)}
+                          </Text>
+                        </View>
+                      )}
+
+                      {applicableGstPercentage > 0 &&
+                        (gstAmount > 0 || subtotal > 0) && (
+                          <View style={styles.summaryRow}>
+                            <Text style={styles.summaryLabel}>
+                              GST ({applicableGstPercentage}%){" "}
+                              {companySettings?.taxMode === "inclusive"
+                                ? "(Incl)"
+                                : ""}
+                            </Text>
+                            <Text style={styles.summaryValue}>
+                              ${gstAmount.toFixed(2)}
+                            </Text>
+                          </View>
+                        )}
+
+                      {/* FINAL TOTAL BEIGE CARD */}
+                      <View style={styles.finalTotalCard}>
+                        <Text style={styles.finalTotalLabel}>Final Total</Text>
+                        <Text style={styles.finalTotalValue}>
+                          ${finalTotal.toFixed(2)}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {/* PAYMODE SECTION (FIRST WITH TOP-TO-DOWN SCROLL BUTTONS) */}
+                  <View style={styles.payMethodsWrapper}>
+                    <Text style={styles.paymodeHeaderTitle}>Paymode</Text>
+
+                    <View style={styles.paymodeVertRow}>
+                      {/* VERTICAL GRID OF PAYMODES (5 PER ROW) */}
+                      <View style={styles.paymodeGridScrollWrap}>
+                        <ScrollView
+                          ref={paymodeScrollRef}
+                          showsVerticalScrollIndicator={false}
+                          nestedScrollEnabled
+                          style={styles.paymodeVertScrollView}
+                          onScroll={(e) =>
+                            setScrollOffset(e.nativeEvent.contentOffset.y)
+                          }
+                          scrollEventThrottle={16}
+                        >
+                          <View style={styles.paymodeGridInnerContent}>
+                            {(activePaymodes.length > 0
+                              ? activePaymodes
+                              : [
+                                  { key: "CASH", label: "Cash" },
+                                  { key: "CARD", label: "Card" },
+                                  { key: "UPI", label: "UPI / QR" },
+                                  { key: "NETS", label: "NETS" },
+                                  { key: "PAYNOW", label: "PayNow" },
+                                  { key: "SPLIT", label: "Split" },
+                                ]
+                            ).map((pm: any, pIdx: number) => {
+                              const modeKey = String(
+                                pm.payMode || pm.description || pm.key || "",
+                              ).toUpperCase();
+                              const modeLabel =
+                                pm.description ||
+                                pm.payMode ||
+                                pm.label ||
+                                modeKey;
+                              const isSelected =
+                                selectedPaymentMethod === modeKey;
+                              const isYeahPay =
+                                pm.YeahPayEnabled === true ||
+                                pm.yeahPayEnabled === true ||
+                                modeKey.includes("YEAHPAY");
+                              const { icon, color, bg } =
+                                getPaymodeIconAndColor(modeKey);
+
+                              return (
+                                <TouchableOpacity
+                                  key={pm.Position || modeKey || pIdx}
+                                  style={[
+                                    styles.payMethodGridItem,
+                                    isSelected && styles.payMethodBtnActive,
+                                    !isSelected &&
+                                      isYeahPay &&
+                                      styles.payMethodYeahPay,
+                                  ]}
+                                  onPress={() => handleSelectPaymode(modeKey)}
+                                  activeOpacity={0.8}
+                                >
+                                  <View
+                                    style={[
+                                      styles.payMethodIconBg,
+                                      {
+                                        backgroundColor: isSelected
+                                          ? "#FFEDD5"
+                                          : !isSelected && isYeahPay
+                                            ? "#DCFCE7"
+                                            : bg,
+                                      },
+                                    ]}
+                                  >
+                                    <Ionicons
+                                      name={icon as any}
+                                      size={15}
+                                      color={
+                                        isSelected
+                                          ? "#FF5A16"
+                                          : !isSelected && isYeahPay
+                                            ? "#059669"
+                                            : color
+                                      }
+                                    />
+                                  </View>
+                                  <Text
+                                    style={[
+                                      styles.payMethodLabel,
+                                      isSelected && styles.payMethodLabelActive,
+                                      !isSelected &&
+                                        isYeahPay &&
+                                        styles.payMethodLabelYeahPay,
+                                    ]}
+                                    numberOfLines={2}
+                                  >
+                                    {modeLabel}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </ScrollView>
+                      </View>
+
+                      {/* SINGLE UNIFIED SCROLL BUTTON PILL ON THE RIGHT */}
+                      <View style={styles.singleScrollPill}>
+                        <TouchableOpacity
+                          style={styles.singleScrollHalf}
+                          onPress={() => scrollPaymodesVertically("up")}
+                          activeOpacity={0.7}
+                        >
+                          <Ionicons
+                            name="chevron-up"
+                            size={14}
+                            color="#334155"
+                          />
                         </TouchableOpacity>
 
-                        <Text style={styles.qtyNumText}>{itemQty}</Text>
+                        <View style={styles.singleScrollDivider} />
 
                         <TouchableOpacity
-                          style={styles.qtyBtnPlus}
-                          onPress={() => updateCartItemQty(item.lineItemId, itemQty + 1)}
+                          style={styles.singleScrollHalf}
+                          onPress={() => scrollPaymodesVertically("down")}
+                          activeOpacity={0.7}
                         >
-                          <Ionicons name="add" size={12} color="#334155" />
+                          <Ionicons
+                            name="chevron-down"
+                            size={14}
+                            color="#334155"
+                          />
                         </TouchableOpacity>
                       </View>
-
-                      <Text style={styles.cartItemTotalText}>${itemTotal.toFixed(2)}</Text>
-
-                      <TouchableOpacity
-                        onPress={() => removeFromCartGlobal(item.lineItemId)}
-                        style={styles.deleteItemBtn}
-                      >
-                        <Ionicons name="trash-outline" size={14} color="#EF4444" />
-                      </TouchableOpacity>
                     </View>
-                  );
-                })
-              )}
-            </ScrollView>
 
-            {/* CART TOTALS & PAYMENT FOOTER */}
-            <View style={styles.cartFooterArea}>
-              {cartItems.length > 0 && (
-                <>
-                  <View style={styles.summaryRow}>
-                    <Text style={styles.summaryLabel}>Subtotal</Text>
-                    <Text style={styles.summaryValue}>${subtotal.toFixed(2)}</Text>
-                  </View>
-
-                  {discountAmount > 0 && (
-                    <View style={styles.summaryRow}>
-                      <Text style={[styles.summaryLabel, { color: "#FF5A16" }]}>
-                        Discount {appliedOrderDiscount?.label ? `(${appliedOrderDiscount.label})` : discountPercent > 0 ? `(${discountPercent}%)` : ""}
-                      </Text>
-                      <Text style={[styles.summaryValue, { color: "#FF5A16", fontFamily: Fonts.bold }]}>
-                        -${discountAmount.toFixed(2)}
-                      </Text>
-                    </View>
-                  )}
-
-                  {applicableScPercentage > 0 && (scEligibleSubtotal > 0 || serviceChargeAmount > 0) && (
-                    <View style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>
-                        {isTakeawayOrder ? "TW Service Charge" : "Service Charge"} ({applicableScPercentage}%)
-                      </Text>
-                      <Text style={styles.summaryValue}>${serviceChargeAmount.toFixed(2)}</Text>
-                    </View>
-                  )}
-
-                  {totalTakeawayChargesAmount > 0 && (
-                    <View style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Takeaway Charge</Text>
-                      <Text style={styles.summaryValue}>${totalTakeawayChargesAmount.toFixed(2)}</Text>
-                    </View>
-                  )}
-
-                  {applicableGstPercentage > 0 && (gstAmount > 0 || subtotal > 0) && (
-                    <View style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>
-                        GST ({applicableGstPercentage}%) {companySettings?.taxMode === "inclusive" ? "(Incl)" : ""}
-                      </Text>
-                      <Text style={styles.summaryValue}>${gstAmount.toFixed(2)}</Text>
-                    </View>
-                  )}
-
-                  {/* FINAL TOTAL BEIGE CARD */}
-                  <View style={styles.finalTotalCard}>
-                    <Text style={styles.finalTotalLabel}>Final Total</Text>
-                    <Text style={styles.finalTotalValue}>${finalTotal.toFixed(2)}</Text>
-                  </View>
-                </>
-              )}
-
-              {/* PAYMODE SECTION (FIRST WITH TOP-TO-DOWN SCROLL BUTTONS) */}
-              <View style={styles.payMethodsWrapper}>
-                <Text style={styles.paymodeHeaderTitle}>Paymode</Text>
-
-                <View style={styles.paymodeVertRow}>
-                  {/* VERTICAL GRID OF PAYMODES (5 PER ROW) */}
-                  <View style={styles.paymodeGridScrollWrap}>
-                    <ScrollView
-                      ref={paymodeScrollRef}
-                      showsVerticalScrollIndicator={false}
-                      nestedScrollEnabled
-                      style={styles.paymodeVertScrollView}
-                      onScroll={(e) => setScrollOffset(e.nativeEvent.contentOffset.y)}
-                      scrollEventThrottle={16}
-                    >
-                      <View style={styles.paymodeGridInnerContent}>
-                        {(activePaymodes.length > 0 ? activePaymodes : [
-                          { key: "CASH", label: "Cash" },
-                          { key: "CARD", label: "Card" },
-                          { key: "UPI", label: "UPI / QR" },
-                          { key: "NETS", label: "NETS" },
-                          { key: "PAYNOW", label: "PayNow" },
-                          { key: "SPLIT", label: "Split" },
-                        ]).map((pm: any, pIdx: number) => {
-                          const modeKey = String(pm.payMode || pm.description || pm.key || "").toUpperCase();
-                          const modeLabel = pm.description || pm.payMode || pm.label || modeKey;
-                          const isSelected = selectedPaymentMethod === modeKey;
-                          const isYeahPay = pm.YeahPayEnabled === true || pm.yeahPayEnabled === true || modeKey.includes("YEAHPAY");
-                          const { icon, color, bg } = getPaymodeIconAndColor(modeKey);
-
-                          return (
-                            <TouchableOpacity
-                              key={pm.Position || modeKey || pIdx}
-                              style={[
-                                styles.payMethodGridItem,
-                                isSelected && styles.payMethodBtnActive,
-                                !isSelected && isYeahPay && styles.payMethodYeahPay,
-                              ]}
-                              onPress={() => handleSelectPaymode(modeKey)}
-                              activeOpacity={0.8}
-                            >
-                              <View style={[styles.payMethodIconBg, { backgroundColor: isSelected ? "#FFEDD5" : (!isSelected && isYeahPay ? "#DCFCE7" : bg) }]}>
-                                <Ionicons name={icon as any} size={15} color={isSelected ? "#FF5A16" : (!isSelected && isYeahPay ? "#059669" : color)} />
+                    {/* SELECTED MEMBER / CREDIT CUSTOMER BADGE OR PROMPT */}
+                    {(selectedPaymentMethod.toUpperCase().trim() === "MEMBER" ||
+                      selectedPaymentMethod.toUpperCase().trim() ===
+                        "CREDIT") && (
+                      <View style={styles.memberPaymodePromptWrap}>
+                        {selectedMember ? (
+                          <View style={styles.selectedMemberBadge}>
+                            <View style={styles.selectedMemberBadgeLeft}>
+                              <View style={styles.selectedMemberIconBox}>
+                                <Ionicons
+                                  name={
+                                    selectedPaymentMethod
+                                      .toUpperCase()
+                                      .trim() === "CREDIT"
+                                      ? "wallet"
+                                      : "ribbon"
+                                  }
+                                  size={14}
+                                  color="#FFFFFF"
+                                />
                               </View>
-                              <Text
-                                style={[
-                                  styles.payMethodLabel,
-                                  isSelected && styles.payMethodLabelActive,
-                                  !isSelected && isYeahPay && styles.payMethodLabelYeahPay,
-                                ]}
-                                numberOfLines={2}
+                              <View style={{ flex: 1, marginRight: 6 }}>
+                                <Text
+                                  style={styles.selectedMemberNameText}
+                                  numberOfLines={1}
+                                >
+                                  {selectedMember.Name}
+                                </Text>
+                                <Text
+                                  style={styles.selectedMemberPhoneText}
+                                  numberOfLines={1}
+                                >
+                                  {selectedMember.Phone} • Avail: $
+                                  {Number(
+                                    selectedMember.AvailableCredit !== undefined
+                                      ? selectedMember.AvailableCredit
+                                      : (selectedMember.CreditLimit || 0) -
+                                          (selectedMember.CurrentBalance || 0),
+                                  ).toFixed(2)}
+                                </Text>
+                              </View>
+                            </View>
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              <TouchableOpacity
+                                style={styles.memberChangeBtn}
+                                onPress={() => {
+                                  setMemberModalType(
+                                    selectedPaymentMethod
+                                      .toUpperCase()
+                                      .trim() === "CREDIT"
+                                      ? "CREDIT"
+                                      : "MEMBER",
+                                  );
+                                  setShowMemberModal(true);
+                                }}
                               >
-                                {modeLabel}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </ScrollView>
-                  </View>
-
-                  {/* SINGLE UNIFIED SCROLL BUTTON PILL ON THE RIGHT */}
-                  <View style={styles.singleScrollPill}>
-                    <TouchableOpacity
-                      style={styles.singleScrollHalf}
-                      onPress={() => scrollPaymodesVertically("up")}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="chevron-up" size={14} color="#334155" />
-                    </TouchableOpacity>
-
-                    <View style={styles.singleScrollDivider} />
-
-                    <TouchableOpacity
-                      style={styles.singleScrollHalf}
-                      onPress={() => scrollPaymodesVertically("down")}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="chevron-down" size={14} color="#334155" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* SELECTED MEMBER / CREDIT CUSTOMER BADGE OR PROMPT */}
-                {(selectedPaymentMethod.toUpperCase().trim() === "MEMBER" || selectedPaymentMethod.toUpperCase().trim() === "CREDIT") && (
-                  <View style={styles.memberPaymodePromptWrap}>
-                    {selectedMember ? (
-                      <View style={styles.selectedMemberBadge}>
-                        <View style={styles.selectedMemberBadgeLeft}>
-                          <View style={styles.selectedMemberIconBox}>
-                            <Ionicons
-                              name={selectedPaymentMethod.toUpperCase().trim() === "CREDIT" ? "wallet" : "ribbon"}
-                              size={14}
-                              color="#FFFFFF"
-                            />
+                                <Text style={styles.memberChangeBtnText}>
+                                  Change
+                                </Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                style={styles.memberRemoveBtn}
+                                onPress={() => setSelectedMember(null)}
+                              >
+                                <Ionicons
+                                  name="close"
+                                  size={14}
+                                  color="#64748B"
+                                />
+                              </TouchableOpacity>
+                            </View>
                           </View>
-                          <View style={{ flex: 1, marginRight: 6 }}>
-                            <Text style={styles.selectedMemberNameText} numberOfLines={1}>
-                              {selectedMember.Name}
-                            </Text>
-                            <Text style={styles.selectedMemberPhoneText} numberOfLines={1}>
-                              {selectedMember.Phone} • Avail: ${Number(
-                                selectedMember.AvailableCredit !== undefined
-                                  ? selectedMember.AvailableCredit
-                                  : (selectedMember.CreditLimit || 0) - (selectedMember.CurrentBalance || 0)
-                              ).toFixed(2)}
-                            </Text>
-                          </View>
-                        </View>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        ) : (
                           <TouchableOpacity
-                            style={styles.memberChangeBtn}
+                            style={styles.memberSelectPromptBtn}
                             onPress={() => {
-                              setMemberModalType(selectedPaymentMethod.toUpperCase().trim() === "CREDIT" ? "CREDIT" : "MEMBER");
+                              setMemberModalType(
+                                selectedPaymentMethod.toUpperCase().trim() ===
+                                  "CREDIT"
+                                  ? "CREDIT"
+                                  : "MEMBER",
+                              );
                               setShowMemberModal(true);
                             }}
+                            activeOpacity={0.8}
                           >
-                            <Text style={styles.memberChangeBtnText}>Change</Text>
+                            <Ionicons
+                              name="person-add"
+                              size={13}
+                              color="#FF5A16"
+                            />
+                            <Text style={styles.memberSelectPromptText}>
+                              {selectedPaymentMethod.toUpperCase().trim() ===
+                              "CREDIT"
+                                ? "Select Credit Customer Account *"
+                                : "Select Member Account *"}
+                            </Text>
                           </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.memberRemoveBtn}
-                            onPress={() => setSelectedMember(null)}
-                          >
-                            <Ionicons name="close" size={14} color="#64748B" />
-                          </TouchableOpacity>
-                        </View>
+                        )}
                       </View>
-                    ) : (
-                      <TouchableOpacity
-                        style={styles.memberSelectPromptBtn}
-                        onPress={() => {
-                          setMemberModalType(selectedPaymentMethod.toUpperCase().trim() === "CREDIT" ? "CREDIT" : "MEMBER");
-                          setShowMemberModal(true);
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="person-add" size={13} color="#FF5A16" />
-                        <Text style={styles.memberSelectPromptText}>
-                          {selectedPaymentMethod.toUpperCase().trim() === "CREDIT"
-                            ? "Select Credit Customer Account *"
-                            : "Select Member Account *"}
-                        </Text>
-                      </TouchableOpacity>
                     )}
                   </View>
-                )}
-              </View>
 
-              {/* COMPLETE PAYMENT BUTTON IN BOTTOM */}
-              <TouchableOpacity
+                  {/* COMPLETE PAYMENT BUTTON IN BOTTOM */}
+                  <TouchableOpacity
+                    style={[
+                      styles.completePaymentBtn,
+                      cartItems.length === 0 &&
+                        styles.completePaymentBtnDisabled,
+                    ]}
+                    onPress={() => handleCompletePayment()}
+                    disabled={cartItems.length === 0 || isProcessingPayment}
+                    activeOpacity={0.88}
+                  >
+                    {isProcessingPayment ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="card-outline"
+                          size={20}
+                          color="#FFFFFF"
+                          style={{ marginRight: 8 }}
+                        />
+                        <Text style={styles.completePaymentText}>
+                          Complete Payment
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {/* ================= COLUMN 2: CENTER → Category / Dish Groups / Favorites ================= */}
+            {(!isMobile || mobileActiveTab === "groups") && (
+              <View
                 style={[
-                  styles.completePaymentBtn,
-                  cartItems.length === 0 && styles.completePaymentBtnDisabled,
+                  styles.centerGroupsColumn,
+                  isMobile && styles.centerGroupsColumnMobile,
+                  isTablet && styles.centerGroupsColumnTablet,
                 ]}
-                onPress={() => handleCompletePayment()}
-                disabled={cartItems.length === 0 || isProcessingPayment}
-                activeOpacity={0.88}
               >
-                {isProcessingPayment ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
+                {/* CATEGORY / DISH GROUP HEADER */}
+                <View style={styles.groupsHeader}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <Ionicons
+                      name={
+                        leftPanelView === "category"
+                          ? "grid-outline"
+                          : "restaurant-outline"
+                      }
+                      size={16}
+                      color="#FF5A16"
+                    />
+                    <Text style={styles.groupsHeaderTitle}>
+                      {leftPanelView === "category"
+                        ? "Category"
+                        : "Dish Groups"}
+                    </Text>
+                  </View>
+
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    {/* CYCLE VIEWS BUTTON */}
+                    <TouchableOpacity
+                      style={styles.toggleViewIconBtn}
+                      onPress={toggleLeftPanelView}
+                      activeOpacity={0.7}
+                      accessibilityLabel="Switch View"
+                    >
+                      <Ionicons
+                        name="swap-horizontal"
+                        size={16}
+                        color="#FF5A16"
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {leftPanelView === "category" ? (
+                  /* CATEGORIES VERTICAL LIST */
+                  <ScrollView
+                    style={styles.categoriesScroll}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {categories.map((cat) => {
+                      const isActive = selectedCategoryId === cat.CategoryId;
+                      const catName = cat.KitchenTypeName || cat.CategoryName;
+                      const count = getCategoryCount(cat);
+
+                      return (
+                        <TouchableOpacity
+                          key={cat.CategoryId}
+                          style={[
+                            styles.categoryCard,
+                            isActive && styles.categoryCardActive,
+                          ]}
+                          onPress={() => {
+                            handleSelectCategory(cat.CategoryId);
+                            if (isMobile) setMobileActiveTab("dishes");
+                          }}
+                          activeOpacity={0.85}
+                        >
+                          <Text
+                            style={[
+                              styles.categoryName,
+                              isActive && styles.categoryNameActive,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {catName}
+                          </Text>
+
+                          <View
+                            style={[
+                              styles.categoryBadge,
+                              isActive && styles.categoryBadgeActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.categoryBadgeText,
+                                isActive && styles.categoryBadgeTextActive,
+                              ]}
+                            >
+                              {count}
+                            </Text>
+                          </View>
+
+                          <Ionicons
+                            name="chevron-forward"
+                            size={16}
+                            color={isActive ? "#FFFFFF" : "#CBD5E1"}
+                            style={{ marginLeft: 4 }}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
                 ) : (
                   <>
-                    <Ionicons name="card-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                    <Text style={styles.completePaymentText}>Complete Payment</Text>
+                    {/* SINGLE FAVORITES BUTTON ROW */}
+                    <View style={styles.favoritesButtonRow}>
+                      <TouchableOpacity
+                        style={[
+                          styles.favoritesBigBtn,
+                          leftPanelView === "favorites" &&
+                            styles.favoritesBigBtnActive,
+                        ]}
+                        onPress={() => {
+                          setLeftPanelView((prev) =>
+                            prev === "favorites" ? "dishgroup" : "favorites",
+                          );
+                          if (isMobile) setMobileActiveTab("dishes");
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <View
+                          style={[
+                            styles.favoritesIconCircle,
+                            leftPanelView === "favorites" &&
+                              styles.favoritesIconCircleActive,
+                          ]}
+                        >
+                          <Ionicons
+                            name="heart"
+                            size={15}
+                            color={
+                              leftPanelView === "favorites"
+                                ? "#FFFFFF"
+                                : "#E11D48"
+                            }
+                          />
+                        </View>
+                        <Text
+                          style={[
+                            styles.favoritesBigBtnText,
+                            leftPanelView === "favorites" &&
+                              styles.favoritesBigBtnTextActive,
+                          ]}
+                        >
+                          Favorites
+                        </Text>
+                        {favoriteDishes.length > 0 && (
+                          <View
+                            style={[
+                              styles.favoritesCountBadge,
+                              leftPanelView === "favorites" &&
+                                styles.favoritesCountBadgeActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.favoritesCountBadgeText,
+                                leftPanelView === "favorites" &&
+                                  styles.favoritesCountBadgeTextActive,
+                              ]}
+                            >
+                              {favoriteDishes.length}
+                            </Text>
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* DISH GROUPS VERTICAL LIST WITH UP/DOWN SCROLL BUTTONS */}
+                    <View style={styles.dishGroupPanelBody}>
+                      <ScrollView
+                        ref={dishGroupScrollRef}
+                        style={styles.dishGroupScroll}
+                        contentContainerStyle={styles.dishGroupScrollContent}
+                        showsVerticalScrollIndicator={false}
+                        nestedScrollEnabled
+                        onScroll={(e) =>
+                          setDishGroupScrollOffset(
+                            e.nativeEvent.contentOffset.y,
+                          )
+                        }
+                        scrollEventThrottle={16}
+                        onContentSizeChange={(_w, h) =>
+                          setDishGroupContentHeight(h)
+                        }
+                        onLayout={(e) =>
+                          setDishGroupContainerHeight(
+                            e.nativeEvent.layout.height,
+                          )
+                        }
+                      >
+                        <View style={styles.dishGroupGrid}>
+                          {(menuNavigationMode === "prev_next"
+                            ? allDishGroups.slice(
+                                (currentGroupPage - 1) * GROUPS_PER_PAGE,
+                                currentGroupPage * GROUPS_PER_PAGE,
+                              )
+                            : allDishGroups
+                          ).map((group) => {
+                            const isGroupActive =
+                              leftPanelView === "dishgroup" &&
+                              String(selectedDishGroupId) ===
+                                String(group.DishGroupId);
+                            const groupName = group.DishGroupName;
+                            const count = getDishGroupCount(group);
+
+                            return (
+                              <TouchableOpacity
+                                key={group.DishGroupId}
+                                style={[
+                                  styles.dishGroupCard2Col,
+                                  isGroupActive &&
+                                    styles.dishGroupCard2ColActive,
+                                ]}
+                                onPress={() => {
+                                  setLeftPanelView("dishgroup");
+                                  setSelectedDishGroupId(group.DishGroupId);
+                                  if (isMobile) setMobileActiveTab("dishes");
+                                }}
+                                activeOpacity={0.85}
+                              >
+                                <Text
+                                  style={[
+                                    styles.dishGroupName2Col,
+                                    isGroupActive &&
+                                      styles.dishGroupName2ColActive,
+                                  ]}
+                                  numberOfLines={2}
+                                >
+                                  {groupName}
+                                </Text>
+
+                                <View
+                                  style={[
+                                    styles.dishGroupBadge2Col,
+                                    isGroupActive &&
+                                      styles.dishGroupBadge2ColActive,
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.dishGroupBadgeText2Col,
+                                      isGroupActive &&
+                                        styles.dishGroupBadgeText2ColActive,
+                                    ]}
+                                  >
+                                    {count}
+                                  </Text>
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </ScrollView>
+
+                      {/* SINGLE UNIFIED UP/DOWN SCROLL BUTTON PILL ON THE RIGHT (SCROLL MODE ONLY) */}
+                      {menuNavigationMode === "scroll" && (
+                        <View style={styles.dishGroupScrollPillContainer}>
+                          <View style={styles.dishGroupScrollPill}>
+                            <TouchableOpacity
+                              style={[
+                                styles.singleScrollHalf,
+                                isDishGroupAtTop && styles.scrollBtnDisabled,
+                              ]}
+                              onPress={() => scrollDishGroupsVertically("up")}
+                              disabled={isDishGroupAtTop}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons
+                                name="chevron-up"
+                                size={14}
+                                color={isDishGroupAtTop ? "#CBD5E1" : "#334155"}
+                              />
+                            </TouchableOpacity>
+
+                            <View style={styles.singleScrollDivider} />
+
+                            <TouchableOpacity
+                              style={[
+                                styles.singleScrollHalf,
+                                isDishGroupAtBottom && styles.scrollBtnDisabled,
+                              ]}
+                              onPress={() => scrollDishGroupsVertically("down")}
+                              disabled={isDishGroupAtBottom}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons
+                                name="chevron-down"
+                                size={14}
+                                color={
+                                  isDishGroupAtBottom ? "#CBD5E1" : "#334155"
+                                }
+                              />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                    {/* DISH GROUPS PAGINATION BAR (PREVIOUS / NEXT MODE ONLY) */}
+                    {menuNavigationMode === "prev_next" &&
+                      allDishGroups.length > GROUPS_PER_PAGE && (
+                        <View style={styles.dishesPaginationBar}>
+                          <View style={styles.paginationLeft}>
+                            <TouchableOpacity
+                              style={[
+                                styles.paginationBtn,
+                                currentGroupPage <= 1 && { opacity: 0.4 },
+                              ]}
+                              onPress={() =>
+                                setCurrentGroupPage((p) => Math.max(1, p - 1))
+                              }
+                              disabled={currentGroupPage <= 1}
+                              activeOpacity={0.8}
+                            >
+                              <Ionicons
+                                name="chevron-back"
+                                size={14}
+                                color="#FF5A16"
+                              />
+                              <Text style={styles.paginationBtnText}>
+                                Previous
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                          <View style={styles.paginationCenter}>
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: "700",
+                                color: "#64748b",
+                              }}
+                            >
+                              Page {currentGroupPage} of{" "}
+                              {Math.max(
+                                1,
+                                Math.ceil(
+                                  allDishGroups.length / GROUPS_PER_PAGE,
+                                ),
+                              )}
+                            </Text>
+                          </View>
+                          <View style={styles.paginationRight}>
+                            <TouchableOpacity
+                              style={[
+                                styles.paginationBtn,
+                                styles.paginationBtnPrimary,
+                                currentGroupPage >=
+                                  Math.ceil(
+                                    allDishGroups.length / GROUPS_PER_PAGE,
+                                  ) && { opacity: 0.4 },
+                              ]}
+                              onPress={() =>
+                                setCurrentGroupPage((p) =>
+                                  Math.min(
+                                    Math.ceil(
+                                      allDishGroups.length / GROUPS_PER_PAGE,
+                                    ),
+                                    p + 1,
+                                  ),
+                                )
+                              }
+                              disabled={
+                                currentGroupPage >=
+                                Math.ceil(
+                                  allDishGroups.length / GROUPS_PER_PAGE,
+                                )
+                              }
+                              activeOpacity={0.8}
+                            >
+                              <Text style={styles.paginationBtnPrimaryText}>
+                                Next
+                              </Text>
+                              <Ionicons
+                                name="chevron-forward"
+                                size={14}
+                                color="#FFFFFF"
+                              />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      )}
                   </>
                 )}
-              </TouchableOpacity>
-            </View>
-          </View>
-          )}
-
-          {/* ================= COLUMN 2: CENTER → Category / Dish Groups / Favorites ================= */}
-          {(!isMobile || mobileActiveTab === "groups") && (
-          <View style={[styles.centerGroupsColumn, isMobile && styles.centerGroupsColumnMobile, isTablet && styles.centerGroupsColumnTablet]}>
-            {/* CATEGORY / DISH GROUP HEADER */}
-            <View style={styles.groupsHeader}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Ionicons
-                  name={
-                    leftPanelView === "category"
-                      ? "grid-outline"
-                      : "restaurant-outline"
-                  }
-                  size={16}
-                  color="#FF5A16"
-                />
-                <Text style={styles.groupsHeaderTitle}>
-                  {leftPanelView === "category"
-                    ? "Category"
-                    : "Dish Groups"}
-                </Text>
               </View>
+            )}
 
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                {/* CYCLE VIEWS BUTTON */}
-                <TouchableOpacity
-                  style={styles.toggleViewIconBtn}
-                  onPress={toggleLeftPanelView}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Switch View"
-                >
-                  <Ionicons name="swap-horizontal" size={16} color="#FF5A16" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {leftPanelView === "category" ? (
-              /* CATEGORIES VERTICAL LIST */
-              <ScrollView style={styles.categoriesScroll} showsVerticalScrollIndicator={false}>
-                {categories.map((cat) => {
-                  const isActive = selectedCategoryId === cat.CategoryId;
-                  const catName = cat.KitchenTypeName || cat.CategoryName;
-                  const count = getCategoryCount(cat);
-
-                  return (
-                    <TouchableOpacity
-                      key={cat.CategoryId}
-                      style={[
-                        styles.categoryCard,
-                        isActive && styles.categoryCardActive,
-                      ]}
-                      onPress={() => {
-                        handleSelectCategory(cat.CategoryId);
-                        if (isMobile) setMobileActiveTab("dishes");
-                      }}
-                      activeOpacity={0.85}
-                    >
-                      <Text
-                        style={[
-                          styles.categoryName,
-                          isActive && styles.categoryNameActive,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {catName}
-                      </Text>
-
+            {/* ================= COLUMN 3: RIGHT SIDE → DISHES ================= */}
+            {(!isMobile || mobileActiveTab === "dishes") && (
+              <View
+                style={[
+                  styles.rightDishesColumn,
+                  isMobile && styles.rightDishesColumnMobile,
+                ]}
+              >
+                {/* DISHES PANEL HEADER & FILTERS */}
+                <View style={styles.dishesHeaderRow}>
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <Ionicons
+                      name={
+                        leftPanelView === "favorites" ? "heart" : "restaurant"
+                      }
+                      size={20}
+                      color={
+                        leftPanelView === "favorites" ? "#E11D48" : "#FF5A16"
+                      }
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={styles.dishesHeaderTitle}>
+                      {leftPanelView === "favorites"
+                        ? "Favorite Dishes"
+                        : leftPanelView === "category"
+                          ? selectedCategoryId !== null
+                            ? `${categories.find((c) => String(c.CategoryId) === String(selectedCategoryId))?.KitchenTypeName || categories.find((c) => String(c.CategoryId) === String(selectedCategoryId))?.CategoryName || ""}`
+                            : "Dishes"
+                          : selectedDishGroupId !== null
+                            ? `${allDishGroups.find((g) => String(g.DishGroupId) === String(selectedDishGroupId))?.DishGroupName || "Dish Group"}`
+                            : "Dishes"}
+                    </Text>
+                    {leftPanelView === "favorites" && (
                       <View
                         style={[
                           styles.categoryBadge,
-                          isActive && styles.categoryBadgeActive,
+                          {
+                            backgroundColor: "#FFF1F2",
+                            borderWidth: 1,
+                            borderColor: "#FECDD3",
+                            marginLeft: 6,
+                          },
                         ]}
                       >
                         <Text
                           style={[
                             styles.categoryBadgeText,
-                            isActive && styles.categoryBadgeTextActive,
-                          ]}
-                        >
-                          {count}
-                        </Text>
-                      </View>
-
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={isActive ? "#FFFFFF" : "#CBD5E1"}
-                        style={{ marginLeft: 4 }}
-                      />
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            ) : (
-              <>
-                {/* SINGLE FAVORITES BUTTON ROW */}
-                <View style={styles.favoritesButtonRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.favoritesBigBtn,
-                      leftPanelView === "favorites" && styles.favoritesBigBtnActive,
-                    ]}
-                    onPress={() => {
-                      setLeftPanelView((prev) => (prev === "favorites" ? "dishgroup" : "favorites"));
-                      if (isMobile) setMobileActiveTab("dishes");
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <View
-                      style={[
-                        styles.favoritesIconCircle,
-                        leftPanelView === "favorites" && styles.favoritesIconCircleActive,
-                      ]}
-                    >
-                      <Ionicons
-                        name="heart"
-                        size={15}
-                        color={leftPanelView === "favorites" ? "#FFFFFF" : "#E11D48"}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.favoritesBigBtnText,
-                        leftPanelView === "favorites" && styles.favoritesBigBtnTextActive,
-                      ]}
-                    >
-                      Favorites
-                    </Text>
-                    {favoriteDishes.length > 0 && (
-                      <View
-                        style={[
-                          styles.favoritesCountBadge,
-                          leftPanelView === "favorites" && styles.favoritesCountBadgeActive,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.favoritesCountBadgeText,
-                            leftPanelView === "favorites" && styles.favoritesCountBadgeTextActive,
+                            { color: "#BE123C" },
                           ]}
                         >
                           {favoriteDishes.length}
                         </Text>
                       </View>
                     )}
-                  </TouchableOpacity>
+                  </View>
+
+                  {/* VIEW TOGGLES */}
+                  <View style={styles.viewToggleGroup}>
+                    <TouchableOpacity
+                      style={[
+                        styles.viewToggleBtn,
+                        viewMode === "grid" && styles.viewToggleBtnActive,
+                      ]}
+                      onPress={() => setViewMode("grid")}
+                    >
+                      <Ionicons
+                        name="grid"
+                        size={16}
+                        color={viewMode === "grid" ? "#FFFFFF" : "#64748B"}
+                      />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.viewToggleBtn,
+                        viewMode === "list" && styles.viewToggleBtnActive,
+                      ]}
+                      onPress={() => setViewMode("list")}
+                    >
+                      <Ionicons
+                        name="list"
+                        size={16}
+                        color={viewMode === "list" ? "#FFFFFF" : "#64748B"}
+                      />
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
-                {/* DISH GROUPS VERTICAL LIST WITH UP/DOWN SCROLL BUTTONS */}
-                <View style={styles.dishGroupPanelBody}>
-                  <ScrollView
-                    ref={dishGroupScrollRef}
-                    style={styles.dishGroupScroll}
-                    contentContainerStyle={styles.dishGroupScrollContent}
-                    showsVerticalScrollIndicator={false}
-                    nestedScrollEnabled
-                    onScroll={(e) => setDishGroupScrollOffset(e.nativeEvent.contentOffset.y)}
-                    scrollEventThrottle={16}
-                    onContentSizeChange={(_w, h) => setDishGroupContentHeight(h)}
-                    onLayout={(e) => setDishGroupContainerHeight(e.nativeEvent.layout.height)}
-                  >
-                    <View style={styles.dishGroupGrid}>
-                      {(menuNavigationMode === "prev_next"
-                        ? allDishGroups.slice((currentGroupPage - 1) * GROUPS_PER_PAGE, currentGroupPage * GROUPS_PER_PAGE)
-                        : allDishGroups
-                      ).map((group) => {
-                        const isGroupActive = leftPanelView === "dishgroup" && String(selectedDishGroupId) === String(group.DishGroupId);
-                        const groupName = group.DishGroupName;
-                        const count = getDishGroupCount(group);
-
-                        return (
-                          <TouchableOpacity
-                            key={group.DishGroupId}
+                {/* DISH GROUPS SUB-BAR FOR SELECTED CATEGORY (ONLY IN CATEGORY VIEW) */}
+                {leftPanelView === "category" &&
+                  selectedCategoryId !== null &&
+                  dishGroups.length > 0 && (
+                    <View style={styles.dishGroupPillsBar}>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.dishGroupPillsContent}
+                      >
+                        <TouchableOpacity
+                          style={[
+                            styles.dishGroupPillBtn,
+                            selectedGroupId === null &&
+                              styles.dishGroupPillBtnActive,
+                          ]}
+                          onPress={() => setSelectedGroupId(null)}
+                        >
+                          <Text
                             style={[
-                              styles.dishGroupCard2Col,
-                              isGroupActive && styles.dishGroupCard2ColActive,
+                              styles.dishGroupPillText,
+                              selectedGroupId === null &&
+                                styles.dishGroupPillTextActive,
                             ]}
-                            onPress={() => {
-                              setLeftPanelView("dishgroup");
-                              setSelectedDishGroupId(group.DishGroupId);
-                              if (isMobile) setMobileActiveTab("dishes");
-                            }}
-                            activeOpacity={0.85}
                           >
-                            <Text
-                              style={[
-                                styles.dishGroupName2Col,
-                                isGroupActive && styles.dishGroupName2ColActive,
-                              ]}
-                              numberOfLines={2}
-                            >
-                              {groupName}
-                            </Text>
+                            All Groups
+                          </Text>
+                        </TouchableOpacity>
 
-                            <View
+                        {dishGroups.map((group: any) => {
+                          const isGroupActive =
+                            String(selectedGroupId) ===
+                            String(group.DishGroupId);
+                          return (
+                            <TouchableOpacity
+                              key={group.DishGroupId}
                               style={[
-                                styles.dishGroupBadge2Col,
-                                isGroupActive && styles.dishGroupBadge2ColActive,
+                                styles.dishGroupPillBtn,
+                                isGroupActive && styles.dishGroupPillBtnActive,
                               ]}
+                              onPress={() =>
+                                setSelectedGroupId(group.DishGroupId)
+                              }
                             >
                               <Text
                                 style={[
-                                  styles.dishGroupBadgeText2Col,
-                                  isGroupActive && styles.dishGroupBadgeText2ColActive,
+                                  styles.dishGroupPillText,
+                                  isGroupActive &&
+                                    styles.dishGroupPillTextActive,
                                 ]}
                               >
-                                {count}
+                                {group.DishGroupName}
                               </Text>
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
                     </View>
-                  </ScrollView>
+                  )}
 
-                {/* SINGLE UNIFIED UP/DOWN SCROLL BUTTON PILL ON THE RIGHT (SCROLL MODE ONLY) */}
-                {menuNavigationMode === "scroll" && (
-                <View style={styles.dishGroupScrollPillContainer}>
-                  <View style={styles.dishGroupScrollPill}>
-                    <TouchableOpacity
-                      style={[styles.singleScrollHalf, isDishGroupAtTop && styles.scrollBtnDisabled]}
-                      onPress={() => scrollDishGroupsVertically("up")}
-                      disabled={isDishGroupAtTop}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="chevron-up" size={14} color={isDishGroupAtTop ? "#CBD5E1" : "#334155"} />
-                    </TouchableOpacity>
-
-                    <View style={styles.singleScrollDivider} />
-
-                    <TouchableOpacity
-                      style={[styles.singleScrollHalf, isDishGroupAtBottom && styles.scrollBtnDisabled]}
-                      onPress={() => scrollDishGroupsVertically("down")}
-                      disabled={isDishGroupAtBottom}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons name="chevron-down" size={14} color={isDishGroupAtBottom ? "#CBD5E1" : "#334155"} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                )}
-              </View>
-              {/* DISH GROUPS PAGINATION BAR (PREVIOUS / NEXT MODE ONLY) */}
-              {menuNavigationMode === "prev_next" && allDishGroups.length > GROUPS_PER_PAGE && (
-                <View style={styles.dishesPaginationBar}>
-                  <View style={styles.paginationLeft}>
-                    <TouchableOpacity
-                      style={[styles.paginationBtn, currentGroupPage <= 1 && { opacity: 0.4 }]}
-                      onPress={() => setCurrentGroupPage((p) => Math.max(1, p - 1))}
-                      disabled={currentGroupPage <= 1}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="chevron-back" size={14} color="#FF5A16" />
-                      <Text style={styles.paginationBtnText}>Previous</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.paginationCenter}>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#64748b" }}>
-                      Page {currentGroupPage} of {Math.max(1, Math.ceil(allDishGroups.length / GROUPS_PER_PAGE))}
+                {loading ? (
+                  <View style={styles.loadingState}>
+                    <ActivityIndicator size="large" color="#FF5A16" />
+                    <Text style={styles.loadingStateText}>
+                      Loading Menu Dishes...
                     </Text>
                   </View>
-                  <View style={styles.paginationRight}>
-                    <TouchableOpacity
-                      style={[styles.paginationBtn, styles.paginationBtnPrimary, currentGroupPage >= Math.ceil(allDishGroups.length / GROUPS_PER_PAGE) && { opacity: 0.4 }]}
-                      onPress={() => setCurrentGroupPage((p) => Math.min(Math.ceil(allDishGroups.length / GROUPS_PER_PAGE), p + 1))}
-                      disabled={currentGroupPage >= Math.ceil(allDishGroups.length / GROUPS_PER_PAGE)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.paginationBtnPrimaryText}>Next</Text>
-                      <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </>
-          )}
-        </View>
-        )}
-
-        {/* ================= COLUMN 3: RIGHT SIDE → DISHES ================= */}
-        {(!isMobile || mobileActiveTab === "dishes") && (
-        <View style={[styles.rightDishesColumn, isMobile && styles.rightDishesColumnMobile]}>
-            {/* DISHES PANEL HEADER & FILTERS */}
-            <View style={styles.dishesHeaderRow}>
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Ionicons
-                  name={leftPanelView === "favorites" ? "heart" : "restaurant"}
-                  size={20}
-                  color={leftPanelView === "favorites" ? "#E11D48" : "#FF5A16"}
-                  style={{ marginRight: 6 }}
-                />
-                <Text style={styles.dishesHeaderTitle}>
-                  {leftPanelView === "favorites"
-                    ? "Favorite Dishes"
-                    : leftPanelView === "category"
-                    ? (selectedCategoryId !== null
-                        ? `${categories.find((c) => String(c.CategoryId) === String(selectedCategoryId))?.KitchenTypeName || categories.find((c) => String(c.CategoryId) === String(selectedCategoryId))?.CategoryName || ""}`
-                        : "Dishes")
-                    : (selectedDishGroupId !== null
-                        ? `${allDishGroups.find((g) => String(g.DishGroupId) === String(selectedDishGroupId))?.DishGroupName || "Dish Group"}`
-                        : "Dishes")}
-                </Text>
-                {leftPanelView === "favorites" && (
-                  <View style={[styles.categoryBadge, { backgroundColor: "#FFF1F2", borderWidth: 1, borderColor: "#FECDD3", marginLeft: 6 }]}>
-                    <Text style={[styles.categoryBadgeText, { color: "#BE123C" }]}>
-                      {favoriteDishes.length}
+                ) : leftPanelView !== "favorites" &&
+                  (leftPanelView === "category"
+                    ? selectedCategoryId === null
+                    : selectedDishGroupId === null) &&
+                  searchQuery.trim() === "" ? (
+                  <View style={styles.emptyDishesState}>
+                    <Ionicons
+                      name="restaurant-outline"
+                      size={54}
+                      color="#CBD5E1"
+                    />
+                    <Text style={styles.emptyDishesTitle}>
+                      {leftPanelView === "category"
+                        ? "Select a Category to view dishes"
+                        : "Select a Dish Group to view dishes"}
+                    </Text>
+                    <Text style={styles.emptyDishesSub}>
+                      {leftPanelView === "category"
+                        ? "Click on any category from the Category panel to browse items"
+                        : "Click on any group from the Dish Groups panel to browse items"}
                     </Text>
                   </View>
-                )}
-              </View>
-
-              {/* VIEW TOGGLES */}
-              <View style={styles.viewToggleGroup}>
-                <TouchableOpacity
-                  style={[styles.viewToggleBtn, viewMode === "grid" && styles.viewToggleBtnActive]}
-                  onPress={() => setViewMode("grid")}
-                >
-                  <Ionicons name="grid" size={16} color={viewMode === "grid" ? "#FFFFFF" : "#64748B"} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.viewToggleBtn, viewMode === "list" && styles.viewToggleBtnActive]}
-                  onPress={() => setViewMode("list")}
-                >
-                  <Ionicons name="list" size={16} color={viewMode === "list" ? "#FFFFFF" : "#64748B"} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* DISH GROUPS SUB-BAR FOR SELECTED CATEGORY (ONLY IN CATEGORY VIEW) */}
-            {leftPanelView === "category" && selectedCategoryId !== null && dishGroups.length > 0 && (
-              <View style={styles.dishGroupPillsBar}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dishGroupPillsContent}>
-                  <TouchableOpacity
-                    style={[styles.dishGroupPillBtn, selectedGroupId === null && styles.dishGroupPillBtnActive]}
-                    onPress={() => setSelectedGroupId(null)}
+                ) : sortedDishes.length === 0 ? (
+                  <View style={styles.emptyDishesState}>
+                    <Ionicons
+                      name={
+                        leftPanelView === "favorites"
+                          ? "heart-outline"
+                          : "fast-food-outline"
+                      }
+                      size={54}
+                      color={
+                        leftPanelView === "favorites" ? "#FECDD3" : "#CBD5E1"
+                      }
+                    />
+                    <Text style={styles.emptyDishesTitle}>
+                      {leftPanelView === "favorites"
+                        ? "No favorite dishes found"
+                        : "No dishes found"}
+                    </Text>
+                    <Text style={styles.emptyDishesSub}>
+                      {leftPanelView === "favorites"
+                        ? searchQuery.trim()
+                          ? "No favorite dishes match your search query"
+                          : "Dishes with isFavourite = 1 in DishMaster will appear here"
+                        : leftPanelView === "category"
+                          ? "Try changing your filter or category"
+                          : "Try changing your filter or dish group"}
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView
+                    ref={dishesScrollRef}
+                    style={styles.dishesGridScroll}
+                    contentContainerStyle={styles.dishesGridContainer}
+                    showsVerticalScrollIndicator={false}
                   >
-                    <Text style={[styles.dishGroupPillText, selectedGroupId === null && styles.dishGroupPillTextActive]}>
-                      All Groups
-                    </Text>
-                  </TouchableOpacity>
+                    {viewMode === "grid" ? (
+                      <View style={styles.dishesGrid}>
+                        {paginatedDishes.map((dish, idx) => {
+                          const price = Number(
+                            dish.Price || dish.currentcost || 0,
+                          );
+                          const isSoldOut = Boolean(dish.IsSoldOut);
+                          const rawImg =
+                            dish.Image || dish.ImagePath || dish.image;
+                          const imgUri = getImageUrl(rawImg);
+                          const qtyInCart =
+                            cartQtyMap[String(dish.DishId)] || 0;
 
-                  {dishGroups.map((group: any) => {
-                    const isGroupActive = String(selectedGroupId) === String(group.DishGroupId);
-                    return (
-                      <TouchableOpacity
-                        key={group.DishGroupId}
-                        style={[styles.dishGroupPillBtn, isGroupActive && styles.dishGroupPillBtnActive]}
-                        onPress={() => setSelectedGroupId(group.DishGroupId)}
-                      >
-                        <Text style={[styles.dishGroupPillText, isGroupActive && styles.dishGroupPillTextActive]}>
-                          {group.DishGroupName}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
+                          return (
+                            <View
+                              key={dish.DishId || idx}
+                              style={[
+                                styles.dishCardItem,
+                                isMobile && styles.dishCardItemMobile,
+                                isTablet && styles.dishCardItemTablet,
+                              ]}
+                            >
+                              <TouchableOpacity
+                                style={[
+                                  styles.dishCard,
+                                  isSoldOut && styles.dishCardSoldOut,
+                                ]}
+                                onPress={() => handleDishClick(dish)}
+                                activeOpacity={0.88}
+                              >
+                                <View style={styles.dishCoverWrap}>
+                                  {imgUri ? (
+                                    <Image
+                                      source={{ uri: imgUri }}
+                                      style={styles.dishCoverImg}
+                                      contentFit="cover"
+                                    />
+                                  ) : (
+                                    <View
+                                      style={[
+                                        styles.dishCoverImg,
+                                        {
+                                          backgroundColor: "#f8fafc",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                        },
+                                      ]}
+                                    >
+                                      <Ionicons
+                                        name="restaurant-outline"
+                                        size={28}
+                                        color="#cbd5e1"
+                                      />
+                                    </View>
+                                  )}
 
-            {loading ? (
-              <View style={styles.loadingState}>
-                <ActivityIndicator size="large" color="#FF5A16" />
-                <Text style={styles.loadingStateText}>Loading Menu Dishes...</Text>
-              </View>
-            ) : leftPanelView !== "favorites" && (leftPanelView === "category" ? selectedCategoryId === null : selectedDishGroupId === null) && searchQuery.trim() === "" ? (
-              <View style={styles.emptyDishesState}>
-                <Ionicons name="restaurant-outline" size={54} color="#CBD5E1" />
-                <Text style={styles.emptyDishesTitle}>
-                  {leftPanelView === "category" ? "Select a Category to view dishes" : "Select a Dish Group to view dishes"}
-                </Text>
-                <Text style={styles.emptyDishesSub}>
-                  {leftPanelView === "category"
-                    ? "Click on any category from the Category panel to browse items"
-                    : "Click on any group from the Dish Groups panel to browse items"}
-                </Text>
-              </View>
-            ) : sortedDishes.length === 0 ? (
-              <View style={styles.emptyDishesState}>
-                <Ionicons
-                  name={leftPanelView === "favorites" ? "heart-outline" : "fast-food-outline"}
-                  size={54}
-                  color={leftPanelView === "favorites" ? "#FECDD3" : "#CBD5E1"}
-                />
-                <Text style={styles.emptyDishesTitle}>
-                  {leftPanelView === "favorites" ? "No favorite dishes found" : "No dishes found"}
-                </Text>
-                <Text style={styles.emptyDishesSub}>
-                  {leftPanelView === "favorites"
-                    ? (searchQuery.trim() ? "No favorite dishes match your search query" : "Dishes with isFavourite = 1 in DishMaster will appear here")
-                    : (leftPanelView === "category" ? "Try changing your filter or category" : "Try changing your filter or dish group")}
-                </Text>
-              </View>
-            ) : (
-              <ScrollView
-                ref={dishesScrollRef}
-                style={styles.dishesGridScroll}
-                contentContainerStyle={styles.dishesGridContainer}
-                showsVerticalScrollIndicator={false}
-              >
-                {viewMode === "grid" ? (
-                  <View style={styles.dishesGrid}>
-                    {paginatedDishes.map((dish, idx) => {
-                      const price = Number(dish.Price || dish.currentcost || 0);
-                      const isSoldOut = Boolean(dish.IsSoldOut);
-                      const rawImg = dish.Image || dish.ImagePath || dish.image;
-                      const imgUri = getImageUrl(rawImg);
-                      const qtyInCart = cartQtyMap[String(dish.DishId)] || 0;
-
-                      return (
-                        <View key={dish.DishId || idx} style={[styles.dishCardItem, isMobile && styles.dishCardItemMobile, isTablet && styles.dishCardItemTablet]}>
-                          <TouchableOpacity
-                            style={[styles.dishCard, isSoldOut && styles.dishCardSoldOut]}
-                            onPress={() => handleDishClick(dish)}
-                            activeOpacity={0.88}
-                          >
-                            <View style={styles.dishCoverWrap}>
-                              {imgUri ? (
-                                <Image
-                                  source={{ uri: imgUri }}
-                                  style={styles.dishCoverImg}
-                                  contentFit="cover"
-                                />
-                              ) : (
-                                <View style={[styles.dishCoverImg, { backgroundColor: "#f8fafc", alignItems: "center", justifyContent: "center" }]}>
-                                  <Ionicons name="restaurant-outline" size={28} color="#cbd5e1" />
+                                  {isSoldOut ? (
+                                    <View
+                                      style={[
+                                        styles.tagBadge,
+                                        { backgroundColor: "#EF4444" },
+                                      ]}
+                                    >
+                                      <Text style={styles.tagBadgeText}>
+                                        Sold Out
+                                      </Text>
+                                    </View>
+                                  ) : qtyInCart > 0 ? (
+                                    <View style={styles.cartQtyBadgeTop}>
+                                      <Text style={styles.cartQtyBadgeTopText}>
+                                        {qtyInCart}
+                                      </Text>
+                                    </View>
+                                  ) : null}
                                 </View>
-                              )}
 
-                              {isSoldOut ? (
-                                <View style={[styles.tagBadge, { backgroundColor: "#EF4444" }]}>
-                                  <Text style={styles.tagBadgeText}>Sold Out</Text>
+                                <View style={styles.dishCardBody}>
+                                  <Text
+                                    style={styles.dishCardName}
+                                    numberOfLines={1}
+                                  >
+                                    {dish.Name}
+                                  </Text>
+
+                                  <View style={styles.dishCardFooter}>
+                                    <Text style={styles.dishCardPrice}>
+                                      ${price.toFixed(2)}
+                                    </Text>
+
+                                    <TouchableOpacity
+                                      style={[
+                                        styles.addPlusBtn,
+                                        isSoldOut && styles.addPlusBtnDisabled,
+                                      ]}
+                                      onPress={() => handleDishClick(dish)}
+                                      disabled={isSoldOut}
+                                      activeOpacity={0.8}
+                                    >
+                                      <Ionicons
+                                        name="add"
+                                        size={12}
+                                        color="#FFFFFF"
+                                      />
+                                    </TouchableOpacity>
+                                  </View>
                                 </View>
-                              ) : qtyInCart > 0 ? (
-                                <View style={styles.cartQtyBadgeTop}>
-                                  <Text style={styles.cartQtyBadgeTopText}>{qtyInCart}</Text>
-                                </View>
-                              ) : null}
+                              </TouchableOpacity>
                             </View>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <View style={styles.dishesList}>
+                        {paginatedDishes.map((dish, idx) => {
+                          const price = Number(
+                            dish.Price || dish.currentcost || 0,
+                          );
+                          const isSoldOut = Boolean(dish.IsSoldOut);
+                          const rawImg =
+                            dish.Image || dish.ImagePath || dish.image;
+                          const imgUri = getImageUrl(rawImg);
+                          const qtyInCart =
+                            cartQtyMap[String(dish.DishId)] || 0;
 
-                            <View style={styles.dishCardBody}>
-                              <Text style={styles.dishCardName} numberOfLines={1}>
-                                {dish.Name}
+                          return (
+                            <TouchableOpacity
+                              key={dish.DishId || idx}
+                              style={[
+                                styles.dishListRow,
+                                isSoldOut && styles.dishCardSoldOut,
+                              ]}
+                              onPress={() => handleDishClick(dish)}
+                              activeOpacity={0.85}
+                            >
+                              <View style={styles.dishListThumbWrap}>
+                                {imgUri ? (
+                                  <Image
+                                    source={{ uri: imgUri }}
+                                    style={styles.dishListThumb}
+                                    contentFit="cover"
+                                  />
+                                ) : (
+                                  <View
+                                    style={[
+                                      styles.dishListThumb,
+                                      {
+                                        backgroundColor: "#f8fafc",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                      },
+                                    ]}
+                                  >
+                                    <Ionicons
+                                      name="restaurant-outline"
+                                      size={20}
+                                      color="#cbd5e1"
+                                    />
+                                  </View>
+                                )}
+                              </View>
+
+                              <View style={styles.dishListInfo}>
+                                <Text
+                                  style={styles.dishListName}
+                                  numberOfLines={1}
+                                >
+                                  {dish.Name}
+                                </Text>
+                              </View>
+
+                              <Text style={styles.dishListPrice}>
+                                ${price.toFixed(2)}
                               </Text>
 
-                              <View style={styles.dishCardFooter}>
-                                <Text style={styles.dishCardPrice}>${price.toFixed(2)}</Text>
-
+                              {qtyInCart > 0 ? (
+                                <View style={styles.cartQtyBadgeRow}>
+                                  <Text style={styles.cartQtyBadgeTopText}>
+                                    {qtyInCart} in cart
+                                  </Text>
+                                </View>
+                              ) : (
                                 <TouchableOpacity
-                                  style={[styles.addPlusBtn, isSoldOut && styles.addPlusBtnDisabled]}
+                                  style={[
+                                    styles.addPlusBtn,
+                                    isSoldOut && styles.addPlusBtnDisabled,
+                                  ]}
                                   onPress={() => handleDishClick(dish)}
                                   disabled={isSoldOut}
                                   activeOpacity={0.8}
                                 >
-                                  <Ionicons name="add" size={12} color="#FFFFFF" />
+                                  <Ionicons
+                                    name="add"
+                                    size={18}
+                                    color="#FFFFFF"
+                                  />
                                 </TouchableOpacity>
-                              </View>
-                            </View>
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : (
-                  <View style={styles.dishesList}>
-                    {paginatedDishes.map((dish, idx) => {
-                      const price = Number(dish.Price || dish.currentcost || 0);
-                      const isSoldOut = Boolean(dish.IsSoldOut);
-                      const rawImg = dish.Image || dish.ImagePath || dish.image;
-                      const imgUri = getImageUrl(rawImg);
-                      const qtyInCart = cartQtyMap[String(dish.DishId)] || 0;
-
-                      return (
-                        <TouchableOpacity
-                          key={dish.DishId || idx}
-                          style={[styles.dishListRow, isSoldOut && styles.dishCardSoldOut]}
-                          onPress={() => handleDishClick(dish)}
-                          activeOpacity={0.85}
-                        >
-                          <View style={styles.dishListThumbWrap}>
-                            {imgUri ? (
-                              <Image source={{ uri: imgUri }} style={styles.dishListThumb} contentFit="cover" />
-                            ) : (
-                              <View style={[styles.dishListThumb, { backgroundColor: "#f8fafc", alignItems: "center", justifyContent: "center" }]}>
-                                <Ionicons name="restaurant-outline" size={20} color="#cbd5e1" />
-                              </View>
-                            )}
-                          </View>
-
-                          <View style={styles.dishListInfo}>
-                            <Text style={styles.dishListName} numberOfLines={1}>
-                              {dish.Name}
-                            </Text>
-                          </View>
-
-                          <Text style={styles.dishListPrice}>${price.toFixed(2)}</Text>
-
-                          {qtyInCart > 0 ? (
-                            <View style={styles.cartQtyBadgeRow}>
-                              <Text style={styles.cartQtyBadgeTopText}>{qtyInCart} in cart</Text>
-                            </View>
-                          ) : (
-                            <TouchableOpacity
-                              style={[styles.addPlusBtn, isSoldOut && styles.addPlusBtnDisabled]}
-                              onPress={() => handleDishClick(dish)}
-                              disabled={isSoldOut}
-                              activeOpacity={0.8}
-                            >
-                              <Ionicons name="add" size={18} color="#FFFFFF" />
+                              )}
                             </TouchableOpacity>
-                          )}
+                          );
+                        })}
+                      </View>
+                    )}
+                  </ScrollView>
+                )}
+
+                {/* DISHES BOTTOM PAGINATION BAR (PREVIOUS / NEXT MODE ONLY) */}
+                {menuNavigationMode === "prev_next" && totalDishPages > 1 && (
+                  <View style={styles.dishesPaginationBar}>
+                    {/* Left: Back button (visible when on subsequent pages) */}
+                    <View style={styles.paginationLeft}>
+                      {safeDishPage > 1 ? (
+                        <TouchableOpacity
+                          style={styles.paginationBtn}
+                          onPress={() => handlePageChange(safeDishPage - 1)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name="arrow-back"
+                            size={14}
+                            color="#FF5A16"
+                          />
+                          <Text style={styles.paginationBtnText}>Back</Text>
                         </TouchableOpacity>
-                      );
-                    })}
+                      ) : null}
+                    </View>
+
+                    {/* Center: Empty - NO page info or dish count text */}
+                    <View style={styles.paginationCenter} />
+
+                    {/* Right: Next button (visible when more dishes remain) */}
+                    <View style={styles.paginationRight}>
+                      {safeDishPage < totalDishPages ? (
+                        <TouchableOpacity
+                          style={[
+                            styles.paginationBtn,
+                            styles.paginationBtnPrimary,
+                          ]}
+                          onPress={() => handlePageChange(safeDishPage + 1)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={styles.paginationBtnPrimaryText}>
+                            Next
+                          </Text>
+                          <Ionicons
+                            name="arrow-forward"
+                            size={14}
+                            color="#FFFFFF"
+                          />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
                   </View>
                 )}
-              </ScrollView>
-            )}
-
-            {/* DISHES BOTTOM PAGINATION BAR (PREVIOUS / NEXT MODE ONLY) */}
-            {menuNavigationMode === "prev_next" && totalDishPages > 1 && (
-              <View style={styles.dishesPaginationBar}>
-                {/* Left: Back button (visible when on subsequent pages) */}
-                <View style={styles.paginationLeft}>
-                  {safeDishPage > 1 ? (
-                    <TouchableOpacity
-                      style={styles.paginationBtn}
-                      onPress={() => handlePageChange(safeDishPage - 1)}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="arrow-back" size={14} color="#FF5A16" />
-                      <Text style={styles.paginationBtnText}>Back</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-
-                {/* Center: Empty - NO page info or dish count text */}
-                <View style={styles.paginationCenter} />
-
-                {/* Right: Next button (visible when more dishes remain) */}
-                <View style={styles.paginationRight}>
-                  {safeDishPage < totalDishPages ? (
-                    <TouchableOpacity
-                      style={[styles.paginationBtn, styles.paginationBtnPrimary]}
-                      onPress={() => handlePageChange(safeDishPage + 1)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.paginationBtnPrimaryText}>Next</Text>
-                      <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
               </View>
             )}
           </View>
+
+          {/* MOBILE FLOATING CART BAR (Shown on 'dishes' and 'groups' tabs when cart has items) */}
+          {isMobile && mobileActiveTab !== "order" && cartItems.length > 0 && (
+            <TouchableOpacity
+              style={styles.mobileFloatingCartBar}
+              onPress={() => setMobileActiveTab("order")}
+              activeOpacity={0.9}
+            >
+              <View style={styles.mobileFloatingCartLeft}>
+                <View style={styles.mobileFloatingCartBadge}>
+                  <Text style={styles.mobileFloatingCartBadgeText}>
+                    {cartItems.reduce((acc, it) => acc + (it.qty || 1), 0)}
+                  </Text>
+                </View>
+                <View>
+                  <Text style={styles.mobileFloatingCartTitle}>
+                    View Current Order
+                  </Text>
+                  <Text style={styles.mobileFloatingCartSub}>
+                    {cartItems.length} item{cartItems.length > 1 ? "s" : ""}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.mobileFloatingCartRight}>
+                <Text style={styles.mobileFloatingCartTotal}>
+                  ${finalTotal.toFixed(2)}
+                </Text>
+                <Ionicons
+                  name="arrow-forward-circle"
+                  size={24}
+                  color="#FFFFFF"
+                  style={{ marginLeft: 6 }}
+                />
+              </View>
+            </TouchableOpacity>
           )}
-        </View>
-
-        {/* MOBILE FLOATING CART BAR (Shown on 'dishes' and 'groups' tabs when cart has items) */}
-        {isMobile && mobileActiveTab !== "order" && cartItems.length > 0 && (
-          <TouchableOpacity
-            style={styles.mobileFloatingCartBar}
-            onPress={() => setMobileActiveTab("order")}
-            activeOpacity={0.9}
-          >
-            <View style={styles.mobileFloatingCartLeft}>
-              <View style={styles.mobileFloatingCartBadge}>
-                <Text style={styles.mobileFloatingCartBadgeText}>
-                  {cartItems.reduce((acc, it) => acc + (it.qty || 1), 0)}
-                </Text>
-              </View>
-              <View>
-                <Text style={styles.mobileFloatingCartTitle}>View Current Order</Text>
-                <Text style={styles.mobileFloatingCartSub}>
-                  {cartItems.length} item{cartItems.length > 1 ? "s" : ""}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.mobileFloatingCartRight}>
-              <Text style={styles.mobileFloatingCartTotal}>${finalTotal.toFixed(2)}</Text>
-              <Ionicons name="arrow-forward-circle" size={24} color="#FFFFFF" style={{ marginLeft: 6 }} />
-            </View>
-          </TouchableOpacity>
-        )}
         </>
       ) : (
         /* NORMAL POS TABLE VIEW */
         <View style={styles.normalPosContainer}>
           <View style={styles.normalPosHeaderBar}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, alignItems: "center" }}>
-              {["Section 1", "Section 2", "Section 3", "Takeaway"].map((sec, idx) => {
-                const isActive = selectedSection === sec;
-                const count = idx === 0 ? 2 : idx === 1 ? 1 : idx === 3 ? 1 : 0;
-                return (
-                  <TouchableOpacity
-                    key={sec}
-                    style={[styles.sectionTabPill, isActive && styles.sectionTabPillActive]}
-                    onPress={() => setSelectedSection(sec)}
-                  >
-                    <Text style={[styles.sectionTabText, isActive && styles.sectionTabTextActive]}>
-                      {sec}
-                    </Text>
-                    {count > 0 && (
-                      <View style={[styles.sectionCountTag, isActive ? { backgroundColor: "rgba(255,255,255,0.25)" } : { backgroundColor: "#CBD5E1" }]}>
-                        <Text style={[styles.sectionCountText, isActive && { color: "#FFFFFF" }]}>{count}</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingHorizontal: 16,
+                alignItems: "center",
+              }}
+            >
+              {["Section 1", "Section 2", "Section 3", "Takeaway"].map(
+                (sec, idx) => {
+                  const isActive = selectedSection === sec;
+                  const count =
+                    idx === 0 ? 2 : idx === 1 ? 1 : idx === 3 ? 1 : 0;
+                  return (
+                    <TouchableOpacity
+                      key={sec}
+                      style={[
+                        styles.sectionTabPill,
+                        isActive && styles.sectionTabPillActive,
+                      ]}
+                      onPress={() => setSelectedSection(sec)}
+                    >
+                      <Text
+                        style={[
+                          styles.sectionTabText,
+                          isActive && styles.sectionTabTextActive,
+                        ]}
+                      >
+                        {sec}
+                      </Text>
+                      {count > 0 && (
+                        <View
+                          style={[
+                            styles.sectionCountTag,
+                            isActive
+                              ? { backgroundColor: "rgba(255,255,255,0.25)" }
+                              : { backgroundColor: "#CBD5E1" },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.sectionCountText,
+                              isActive && { color: "#FFFFFF" },
+                            ]}
+                          >
+                            {count}
+                          </Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                },
+              )}
             </ScrollView>
           </View>
 
           {loadingTables ? (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <View
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
               <ActivityIndicator size="large" color="#FF5A16" />
             </View>
           ) : (
-            <ScrollView contentContainerStyle={{ padding: 20 }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={{ padding: 20 }}
+              showsVerticalScrollIndicator={false}
+            >
               <View style={styles.normalTableGrid}>
-                {getTablesForSection(selectedSection, tablesList).map((table: any) => (
-                  <TouchableOpacity
-                    key={table.id || table.TableId || table.name || table.TableNo}
-                    style={styles.normalTableCard}
-                    onPress={() => {
-                      useOrderContextStore.getState().setOrderContext({
-                        orderType: selectedSection === "Takeaway" ? "TAKEAWAY" : "DINE_IN",
-                        tableId: String(table.TableId || table.id || ""),
-                        tableNo: String(table.TableName || table.name || table.TableNo || ""),
-                        section: selectedSection,
-                      });
-                      router.replace("/menu/thai_kitchen");
-                    }}
-                  >
-                    <Text style={styles.tableNoTextBig}>{table.TableName || table.name || table.TableNo}</Text>
-                  </TouchableOpacity>
-                ))}
+                {getTablesForSection(selectedSection, tablesList).map(
+                  (table: any) => (
+                    <TouchableOpacity
+                      key={
+                        table.id || table.TableId || table.name || table.TableNo
+                      }
+                      style={styles.normalTableCard}
+                      onPress={() => {
+                        useOrderContextStore.getState().setOrderContext({
+                          orderType:
+                            selectedSection === "Takeaway"
+                              ? "TAKEAWAY"
+                              : "DINE_IN",
+                          tableId: String(table.TableId || table.id || ""),
+                          tableNo: String(
+                            table.TableName ||
+                              table.name ||
+                              table.TableNo ||
+                              "",
+                          ),
+                          section: selectedSection,
+                        });
+                        router.replace("/menu/thai_kitchen");
+                      }}
+                    >
+                      <Text style={styles.tableNoTextBig}>
+                        {table.TableName || table.name || table.TableNo}
+                      </Text>
+                    </TouchableOpacity>
+                  ),
+                )}
               </View>
             </ScrollView>
           )}
 
-          <TouchableOpacity style={styles.normalPosFabBtn} onPress={() => toggleQuickServeMode(true)}>
+          <TouchableOpacity
+            style={styles.normalPosFabBtn}
+            onPress={() => toggleQuickServeMode(true)}
+          >
             <Ionicons name="sparkles" size={22} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
@@ -3154,12 +4303,23 @@ export default function QuickServePOSScreen() {
         animationType="fade"
         onRequestClose={() => setTableModalVisible(false)}
       >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setTableModalVisible(false)}>
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setTableModalVisible(false)}
+        >
           <TouchableOpacity activeOpacity={1} style={styles.tableModalContent}>
             <View style={styles.tableModalHeader}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Ionicons name="restaurant-outline" size={20} color="#FF5A16" style={{ marginRight: 8 }} />
-                <Text style={styles.tableModalTitle}>Select Table (Table Master)</Text>
+                <Ionicons
+                  name="restaurant-outline"
+                  size={20}
+                  color="#FF5A16"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.tableModalTitle}>
+                  Select Table (Table Master)
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setTableModalVisible(false)}>
                 <Ionicons name="close" size={22} color="#64748B" />
@@ -3168,33 +4328,78 @@ export default function QuickServePOSScreen() {
 
             <View style={styles.tableModalTabs}>
               <TouchableOpacity
-                style={[styles.tableModalTab, tableFilterTab === "free" && styles.tableModalTabActive]}
+                style={[
+                  styles.tableModalTab,
+                  tableFilterTab === "free" && styles.tableModalTabActive,
+                ]}
                 onPress={() => setTableFilterTab("free")}
               >
-                <Text style={[styles.tableModalTabText, tableFilterTab === "free" && styles.tableModalTabTextActive]}>
-                  Free Tables ({allMasterTables.filter((t: any) => t.Status === 0 || !t.Status || String(t.Status) === "0").length})
+                <Text
+                  style={[
+                    styles.tableModalTabText,
+                    tableFilterTab === "free" && styles.tableModalTabTextActive,
+                  ]}
+                >
+                  Free Tables (
+                  {
+                    allMasterTables.filter(
+                      (t: any) =>
+                        t.Status === 0 || !t.Status || String(t.Status) === "0",
+                    ).length
+                  }
+                  )
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.tableModalTab, tableFilterTab === "all" && styles.tableModalTabActive]}
+                style={[
+                  styles.tableModalTab,
+                  tableFilterTab === "all" && styles.tableModalTabActive,
+                ]}
                 onPress={() => setTableFilterTab("all")}
               >
-                <Text style={[styles.tableModalTabText, tableFilterTab === "all" && styles.tableModalTabTextActive]}>
+                <Text
+                  style={[
+                    styles.tableModalTabText,
+                    tableFilterTab === "all" && styles.tableModalTabTextActive,
+                  ]}
+                >
                   All Tables ({allMasterTables.length})
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 360, marginVertical: 10 }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              style={{ maxHeight: 360, marginVertical: 10 }}
+              showsVerticalScrollIndicator={false}
+            >
               <View style={styles.tablePickerGrid}>
                 {allMasterTables
-                  .filter((t: any) => (tableFilterTab === "free" ? (t.Status === 0 || !t.Status || String(t.Status) === "0") : true))
+                  .filter((t: any) =>
+                    tableFilterTab === "free"
+                      ? t.Status === 0 || !t.Status || String(t.Status) === "0"
+                      : true,
+                  )
                   .map((t: any) => {
-                    const isFree = t.Status === 0 || t.Status === null || t.Status === undefined || String(t.Status) === "0";
-                    const isSelected = selectedTable && String(selectedTable.id || selectedTable.TableId) === String(t.id || t.TableId);
-                    const tableNum = String(t.label || t.TableNumber || t.id || "1").replace(/[^0-9]/g, "") || "1";
-                    const rawName = String(t.label || t.TableNumber || `Table ${t.id}`);
-                    const tableName = rawName.toLowerCase().startsWith("table") ? rawName : `Table ${rawName}`;
+                    const isFree =
+                      t.Status === 0 ||
+                      t.Status === null ||
+                      t.Status === undefined ||
+                      String(t.Status) === "0";
+                    const isSelected =
+                      selectedTable &&
+                      String(selectedTable.id || selectedTable.TableId) ===
+                        String(t.id || t.TableId);
+                    const tableNum =
+                      String(t.label || t.TableNumber || t.id || "1").replace(
+                        /[^0-9]/g,
+                        "",
+                      ) || "1";
+                    const rawName = String(
+                      t.label || t.TableNumber || `Table ${t.id}`,
+                    );
+                    const tableName = rawName.toLowerCase().startsWith("table")
+                      ? rawName
+                      : `Table ${rawName}`;
 
                     return (
                       <TouchableOpacity
@@ -3210,14 +4415,46 @@ export default function QuickServePOSScreen() {
                         }}
                         activeOpacity={0.8}
                       >
-                        <View style={[styles.tablePickerNumBadge, isSelected && { backgroundColor: "#FF5A16" }]}>
-                          <Text style={[styles.tablePickerNumText, isSelected && { color: "#FFFFFF" }]}>{tableNum}</Text>
+                        <View
+                          style={[
+                            styles.tablePickerNumBadge,
+                            isSelected && { backgroundColor: "#FF5A16" },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tablePickerNumText,
+                              isSelected && { color: "#FFFFFF" },
+                            ]}
+                          >
+                            {tableNum}
+                          </Text>
                         </View>
-                        <Text style={[styles.tablePickerName, isSelected && { color: "#FF5A16" }]} numberOfLines={1}>
+                        <Text
+                          style={[
+                            styles.tablePickerName,
+                            isSelected && { color: "#FF5A16" },
+                          ]}
+                          numberOfLines={1}
+                        >
                           {tableName}
                         </Text>
-                        <View style={[styles.tableStatusTag, isFree ? { backgroundColor: "#ECFDF5" } : { backgroundColor: "#FEF2F2" }]}>
-                          <Text style={[styles.tableStatusText, isFree ? { color: "#10B981" } : { color: "#EF4444" }]}>
+                        <View
+                          style={[
+                            styles.tableStatusTag,
+                            isFree
+                              ? { backgroundColor: "#ECFDF5" }
+                              : { backgroundColor: "#FEF2F2" },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tableStatusText,
+                              isFree
+                                ? { color: "#10B981" }
+                                : { color: "#EF4444" },
+                            ]}
+                          >
                             {isFree ? "FREE" : "BUSY"}
                           </Text>
                         </View>
@@ -3235,8 +4472,15 @@ export default function QuickServePOSScreen() {
                   setTableModalVisible(false);
                 }}
               >
-                <Ionicons name="sparkles-outline" size={16} color="#FF5A16" style={{ marginRight: 6 }} />
-                <Text style={styles.autoSelectFreeText}>Auto Select First Free Table</Text>
+                <Ionicons
+                  name="sparkles-outline"
+                  size={16}
+                  color="#FF5A16"
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={styles.autoSelectFreeText}>
+                  Auto Select First Free Table
+                </Text>
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
@@ -3270,7 +4514,10 @@ export default function QuickServePOSScreen() {
                   setDiscountPercent(finalVal);
                   setDiscountModalVisible(false);
                   if (finalVal > 0) {
-                    toast.showToast({ message: `🎉 Discount Applied: ${finalVal}%`, type: "success" });
+                    toast.showToast({
+                      message: `🎉 Discount Applied: ${finalVal}%`,
+                      type: "success",
+                    });
                   }
                 }}
               >
@@ -3314,7 +4561,10 @@ export default function QuickServePOSScreen() {
             activeOpacity={1}
             onPress={() => setShowModifier(false)}
           >
-            <TouchableOpacity activeOpacity={1} style={styles.modifierModalContent}>
+            <TouchableOpacity
+              activeOpacity={1}
+              style={styles.modifierModalContent}
+            >
               <View style={styles.modifierModalHeader}>
                 <Text style={styles.modifierModalTitle} numberOfLines={2}>
                   Modifiers: {selectedDish.Name}
@@ -3328,21 +4578,28 @@ export default function QuickServePOSScreen() {
                 {loadingModifiers ? (
                   <ActivityIndicator color="#FF5A16" size="large" />
                 ) : (
-                  <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
+                  <ScrollView
+                    style={{ maxHeight: 400 }}
+                    showsVerticalScrollIndicator={false}
+                  >
                     {groupedModifiers.map((group: any) => {
                       const gId = group.groupId;
                       const gName = group.groupName;
                       const maxSelect = group.maxSelect;
                       const minSelect = group.minSelect;
                       const multiselect = group.multiselect;
-                      const groupSelectedCount = Object.entries(selectedModifierQuantities)
+                      const groupSelectedCount = Object.entries(
+                        selectedModifierQuantities,
+                      )
                         .filter(([k]) => k.endsWith(`_${gId}`))
                         .reduce((sum, [, q]) => sum + q, 0);
 
                       return (
                         <View key={gId} style={styles.modifierGroupContainer}>
                           <View style={styles.modifierGroupHeader}>
-                            <Text style={styles.modifierGroupName}>{gName}</Text>
+                            <Text style={styles.modifierGroupName}>
+                              {gName}
+                            </Text>
                             <Text style={styles.modifierGroupLimits}>
                               {`Selected: ${groupSelectedCount}`}
                             </Text>
@@ -3353,7 +4610,10 @@ export default function QuickServePOSScreen() {
                               const key = `${m.ModifierID}_${gId}`;
                               const qty = selectedModifierQuantities[key] || 0;
                               const isSelected = qty > 0;
-                              const isDisabled = maxSelect > 0 && groupSelectedCount >= maxSelect && qty === 0;
+                              const isDisabled =
+                                maxSelect > 1 &&
+                                groupSelectedCount >= maxSelect &&
+                                qty === 0;
 
                               return (
                                 <TouchableOpacity
@@ -3361,12 +4621,16 @@ export default function QuickServePOSScreen() {
                                   style={[
                                     styles.modifierCard,
                                     isSelected && styles.modifierCardSelected,
-                                    isDisabled && { opacity: 0.5 }
+                                    isDisabled && { opacity: 0.5 },
                                   ]}
                                   onPress={() => {
                                     if (isSelected || !isDisabled) {
                                       if (multiselect) {
-                                        adjustModifierQuantity(m, gId, isSelected ? -1 : 1);
+                                        adjustModifierQuantity(
+                                          m,
+                                          gId,
+                                          isSelected ? -1 : 1,
+                                        );
                                       } else {
                                         toggleModifier(m);
                                       }
@@ -3374,11 +4638,23 @@ export default function QuickServePOSScreen() {
                                   }}
                                   disabled={isDisabled}
                                 >
-                                  <Text style={[styles.modifierCardName, isSelected && styles.modifierCardTextSelected]}>
+                                  <Text
+                                    style={[
+                                      styles.modifierCardName,
+                                      isSelected &&
+                                        styles.modifierCardTextSelected,
+                                    ]}
+                                  >
                                     {m.ModifierName}
                                   </Text>
                                   {Number(m.Price) > 0 && (
-                                    <Text style={[styles.modifierCardPrice, isSelected && styles.modifierCardTextSelected]}>
+                                    <Text
+                                      style={[
+                                        styles.modifierCardPrice,
+                                        isSelected &&
+                                          styles.modifierCardTextSelected,
+                                      ]}
+                                    >
                                       +${Number(m.Price).toFixed(2)}
                                     </Text>
                                   )}
@@ -3394,11 +4670,25 @@ export default function QuickServePOSScreen() {
               </View>
 
               <View style={styles.modifierModalFooter}>
-                <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowModifier(false)}>
+                <TouchableOpacity
+                  style={styles.modalCancelBtn}
+                  onPress={() => setShowModifier(false)}
+                >
                   <Text style={styles.modalCancelText}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.modalSaveBtn, { flexDirection: "row", alignItems: "center" }]} onPress={addWithModifiers}>
-                  <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" style={{ marginRight: 4 }} />
+                <TouchableOpacity
+                  style={[
+                    styles.modalSaveBtn,
+                    { flexDirection: "row", alignItems: "center" },
+                  ]}
+                  onPress={addWithModifiers}
+                >
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={18}
+                    color="#FFFFFF"
+                    style={{ marginRight: 4 }}
+                  />
                   <Text style={styles.modalSaveText}>Done</Text>
                 </TouchableOpacity>
               </View>
@@ -3415,8 +4705,18 @@ export default function QuickServePOSScreen() {
           setComboDish(null);
         }}
         dish={comboDish}
-        kitchenName={comboDish?.KitchenTypeName || categories.find((k) => k.CategoryId === selectedCategoryId)?.KitchenTypeName || "KITCHEN"}
-        kitchenCode={comboDish?.KitchenTypeCode || categories.find((k) => k.CategoryId === selectedCategoryId)?.KitchenTypeCode || String(selectedCategoryId || "0")}
+        kitchenName={
+          comboDish?.KitchenTypeName ||
+          categories.find((k) => k.CategoryId === selectedCategoryId)
+            ?.KitchenTypeName ||
+          "KITCHEN"
+        }
+        kitchenCode={
+          comboDish?.KitchenTypeCode ||
+          categories.find((k) => k.CategoryId === selectedCategoryId)
+            ?.KitchenTypeCode ||
+          String(selectedCategoryId || "0")
+        }
       />
 
       {/* OPEN ITEM PRICE MODAL */}
@@ -3431,7 +4731,10 @@ export default function QuickServePOSScreen() {
           activeOpacity={1}
           onPress={() => setShowOpenItemModal(false)}
         >
-          <TouchableOpacity activeOpacity={1} style={styles.openItemModalContent}>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={styles.openItemModalContent}
+          >
             <View style={styles.modifierModalHeader}>
               <Text style={styles.modifierModalTitle}>Enter Price</Text>
               <TouchableOpacity onPress={() => setShowOpenItemModal(false)}>
@@ -3439,13 +4742,24 @@ export default function QuickServePOSScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={{ fontSize: 14, fontFamily: Fonts.medium, color: "#475569", marginBottom: 14 }}>
+            <Text
+              style={{
+                fontSize: 14,
+                fontFamily: Fonts.medium,
+                color: "#475569",
+                marginBottom: 14,
+              }}
+            >
               {openItemDish?.Name}
             </Text>
 
             <TextInput
               style={styles.modalInput}
-              placeholder={openItemDish?.Price > 0 ? `Default: $${openItemDish.Price}` : "Enter custom price"}
+              placeholder={
+                openItemDish?.Price > 0
+                  ? `Default: $${openItemDish.Price}`
+                  : "Enter custom price"
+              }
               placeholderTextColor="#94A3B8"
               keyboardType="decimal-pad"
               value={openItemPrice}
@@ -3457,16 +4771,29 @@ export default function QuickServePOSScreen() {
             />
 
             {openItemError ? (
-              <Text style={{ color: "#EF4444", fontSize: 12, fontFamily: Fonts.medium, marginBottom: 10 }}>
+              <Text
+                style={{
+                  color: "#EF4444",
+                  fontSize: 12,
+                  fontFamily: Fonts.medium,
+                  marginBottom: 10,
+                }}
+              >
                 {openItemError}
               </Text>
             ) : null}
 
             <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowOpenItemModal(false)}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowOpenItemModal(false)}
+              >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalSaveBtn} onPress={confirmOpenItemPrice}>
+              <TouchableOpacity
+                style={styles.modalSaveBtn}
+                onPress={confirmOpenItemPrice}
+              >
                 <Text style={styles.modalSaveText}>Add to Cart</Text>
               </TouchableOpacity>
             </View>
@@ -3497,16 +4824,40 @@ export default function QuickServePOSScreen() {
               alignItems: "stretch",
             }}
           >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ backgroundColor: "#FFF7ED", padding: 8, borderRadius: 10 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 20,
+              }}
+            >
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
+                <View
+                  style={{
+                    backgroundColor: "#FFF7ED",
+                    padding: 8,
+                    borderRadius: 10,
+                  }}
+                >
                   <Ionicons name="pricetags" size={20} color="#FF5A16" />
                 </View>
-                <Text style={{ fontFamily: Fonts.bold, fontSize: 18, color: "#0F172A" }}>
+                <Text
+                  style={{
+                    fontFamily: Fonts.bold,
+                    fontSize: 18,
+                    color: "#0F172A",
+                  }}
+                >
                   Select Discount Type
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setShowDiscountTypeModal(false)} style={{ padding: 4 }}>
+              <TouchableOpacity
+                onPress={() => setShowDiscountTypeModal(false)}
+                style={{ padding: 4 }}
+              >
                 <Ionicons name="close" size={20} color="#64748B" />
               </TouchableOpacity>
             </View>
@@ -3529,14 +4880,33 @@ export default function QuickServePOSScreen() {
                   setShowDiscount(true);
                 }}
               >
-                <View style={{ backgroundColor: "#EFF6FF", padding: 10, borderRadius: 10 }}>
+                <View
+                  style={{
+                    backgroundColor: "#EFF6FF",
+                    padding: 10,
+                    borderRadius: 10,
+                  }}
+                >
                   <Ionicons name="receipt-outline" size={22} color="#3B82F6" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: "#0F172A" }}>
+                  <Text
+                    style={{
+                      fontFamily: Fonts.bold,
+                      fontSize: 15,
+                      color: "#0F172A",
+                    }}
+                  >
                     Order Discount (Whole Bill)
                   </Text>
-                  <Text style={{ fontFamily: Fonts.medium, fontSize: 12, color: "#64748B", marginTop: 2 }}>
+                  <Text
+                    style={{
+                      fontFamily: Fonts.medium,
+                      fontSize: 12,
+                      color: "#64748B",
+                      marginTop: 2,
+                    }}
+                  >
                     Apply discount to the entire bill
                   </Text>
                 </View>
@@ -3560,14 +4930,33 @@ export default function QuickServePOSScreen() {
                   setShowItemDiscount(true);
                 }}
               >
-                <View style={{ backgroundColor: "#FDF2F8", padding: 10, borderRadius: 10 }}>
+                <View
+                  style={{
+                    backgroundColor: "#FDF2F8",
+                    padding: 10,
+                    borderRadius: 10,
+                  }}
+                >
                   <Ionicons name="pricetag-outline" size={22} color="#EC4899" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: "#0F172A" }}>
+                  <Text
+                    style={{
+                      fontFamily: Fonts.bold,
+                      fontSize: 15,
+                      color: "#0F172A",
+                    }}
+                  >
                     Item Wise Discount
                   </Text>
-                  <Text style={{ fontFamily: Fonts.medium, fontSize: 12, color: "#64748B", marginTop: 2 }}>
+                  <Text
+                    style={{
+                      fontFamily: Fonts.medium,
+                      fontSize: 12,
+                      color: "#64748B",
+                      marginTop: 2,
+                    }}
+                  >
                     Apply discount to specific menu items
                   </Text>
                 </View>
@@ -3601,15 +4990,46 @@ export default function QuickServePOSScreen() {
           activeOpacity={1}
           onPress={() => setShowPromoModal(false)}
         >
-          <TouchableOpacity activeOpacity={1} style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 24, width: "90%", maxWidth: 420 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <Text style={{ fontSize: 18, fontFamily: Fonts.bold, color: "#0F172A" }}>Promo Codes</Text>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: 20,
+              padding: 24,
+              width: "90%",
+              maxWidth: 420,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontFamily: Fonts.bold,
+                  color: "#0F172A",
+                }}
+              >
+                Promo Codes
+              </Text>
               <TouchableOpacity onPress={() => setShowPromoModal(false)}>
                 <Ionicons name="close" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
 
-            <Text style={{ fontSize: 13, fontFamily: Fonts.medium, color: "#64748B", marginBottom: 16 }}>
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: Fonts.medium,
+                color: "#64748B",
+                marginBottom: 16,
+              }}
+            >
               Enter or select a promo code to apply to the order.
             </Text>
 
@@ -3634,7 +5054,13 @@ export default function QuickServePOSScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.modalSaveBtn, { flex: 1 }, (!promoCodeInput.trim() || isApplyingPromo) && { opacity: 0.6 }]}
+                style={[
+                  styles.modalSaveBtn,
+                  { flex: 1 },
+                  (!promoCodeInput.trim() || isApplyingPromo) && {
+                    opacity: 0.6,
+                  },
+                ]}
                 onPress={() => handlePromoCode(promoCodeInput)}
                 disabled={!promoCodeInput.trim() || isApplyingPromo}
               >
@@ -3661,15 +5087,46 @@ export default function QuickServePOSScreen() {
           activeOpacity={1}
           onPress={() => setShowRewardModal(false)}
         >
-          <TouchableOpacity activeOpacity={1} style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 24, width: "90%", maxWidth: 440 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <Text style={{ fontSize: 18, fontFamily: Fonts.bold, color: "#0F172A" }}>Reward Member Lookup</Text>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: 20,
+              padding: 24,
+              width: "90%",
+              maxWidth: 440,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontFamily: Fonts.bold,
+                  color: "#0F172A",
+                }}
+              >
+                Reward Member Lookup
+              </Text>
               <TouchableOpacity onPress={() => setShowRewardModal(false)}>
                 <Ionicons name="close" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
 
-            <Text style={{ fontSize: 13, fontFamily: Fonts.medium, color: "#64748B", marginBottom: 16 }}>
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: Fonts.medium,
+                color: "#64748B",
+                marginBottom: 16,
+              }}
+            >
               Search member by phone or name to view and redeem reward points.
             </Text>
 
@@ -3682,12 +5139,25 @@ export default function QuickServePOSScreen() {
             />
 
             {isSearchingRewards ? (
-              <ActivityIndicator color="#FF5A16" size="small" style={{ marginVertical: 16 }} />
+              <ActivityIndicator
+                color="#FF5A16"
+                size="small"
+                style={{ marginVertical: 16 }}
+              />
             ) : (
               <ScrollView style={{ maxHeight: 200, marginVertical: 12 }}>
                 {rewardSearchResults.length === 0 ? (
-                  <Text style={{ textAlign: "center", color: "#94A3B8", marginVertical: 12, fontSize: 13 }}>
-                    {rewardSearchText ? "No matching members found" : "Type to search members"}
+                  <Text
+                    style={{
+                      textAlign: "center",
+                      color: "#94A3B8",
+                      marginVertical: 12,
+                      fontSize: 13,
+                    }}
+                  >
+                    {rewardSearchText
+                      ? "No matching members found"
+                      : "Type to search members"}
                   </Text>
                 ) : (
                   rewardSearchResults.map((item: any) => (
@@ -3710,11 +5180,34 @@ export default function QuickServePOSScreen() {
                       }}
                     >
                       <View>
-                        <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: "#0F172A" }}>{item.Name}</Text>
-                        <Text style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>Phone: {item.Phone}</Text>
+                        <Text
+                          style={{
+                            fontFamily: Fonts.bold,
+                            fontSize: 14,
+                            color: "#0F172A",
+                          }}
+                        >
+                          {item.Name}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "#64748B",
+                            marginTop: 2,
+                          }}
+                        >
+                          Phone: {item.Phone}
+                        </Text>
                       </View>
-                      <Text style={{ fontFamily: Fonts.bold, fontSize: 13, color: "#D97706" }}>
-                        ${(parseFloat(item.RewardCredit) || 0).toFixed(2)} Rewards
+                      <Text
+                        style={{
+                          fontFamily: Fonts.bold,
+                          fontSize: 13,
+                          color: "#D97706",
+                        }}
+                      >
+                        ${(parseFloat(item.RewardCredit) || 0).toFixed(2)}{" "}
+                        Rewards
                       </Text>
                     </TouchableOpacity>
                   ))
@@ -3744,15 +5237,46 @@ export default function QuickServePOSScreen() {
           activeOpacity={1}
           onPress={() => setShowLoyaltyModal(false)}
         >
-          <TouchableOpacity activeOpacity={1} style={{ backgroundColor: "#FFFFFF", borderRadius: 20, padding: 24, width: "90%", maxWidth: 440 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-              <Text style={{ fontSize: 18, fontFamily: Fonts.bold, color: "#0F172A" }}>Walk-in Loyalty</Text>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: 20,
+              padding: 24,
+              width: "90%",
+              maxWidth: 440,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 18,
+                  fontFamily: Fonts.bold,
+                  color: "#0F172A",
+                }}
+              >
+                Walk-in Loyalty
+              </Text>
               <TouchableOpacity onPress={() => setShowLoyaltyModal(false)}>
                 <Ionicons name="close" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
 
-            <Text style={{ fontSize: 13, fontFamily: Fonts.medium, color: "#64748B", marginBottom: 16 }}>
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: Fonts.medium,
+                color: "#64748B",
+                marginBottom: 16,
+              }}
+            >
               Search loyalty customer by phone or name.
             </Text>
 
@@ -3765,12 +5289,25 @@ export default function QuickServePOSScreen() {
             />
 
             {isSearchingLoyalty ? (
-              <ActivityIndicator color="#10B981" size="small" style={{ marginVertical: 16 }} />
+              <ActivityIndicator
+                color="#10B981"
+                size="small"
+                style={{ marginVertical: 16 }}
+              />
             ) : (
               <ScrollView style={{ maxHeight: 200, marginVertical: 12 }}>
                 {loyaltySearchResults.length === 0 ? (
-                  <Text style={{ textAlign: "center", color: "#94A3B8", marginVertical: 12, fontSize: 13 }}>
-                    {loyaltySearchText ? "No loyalty members found" : "Type to search loyalty members"}
+                  <Text
+                    style={{
+                      textAlign: "center",
+                      color: "#94A3B8",
+                      marginVertical: 12,
+                      fontSize: 13,
+                    }}
+                  >
+                    {loyaltySearchText
+                      ? "No loyalty members found"
+                      : "Type to search loyalty members"}
                   </Text>
                 ) : (
                   loyaltySearchResults.map((item: any) => (
@@ -3793,10 +5330,32 @@ export default function QuickServePOSScreen() {
                       }}
                     >
                       <View>
-                        <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: "#0F172A" }}>{item.Name}</Text>
-                        <Text style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>Phone: {item.Phone}</Text>
+                        <Text
+                          style={{
+                            fontFamily: Fonts.bold,
+                            fontSize: 14,
+                            color: "#0F172A",
+                          }}
+                        >
+                          {item.Name}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: "#64748B",
+                            marginTop: 2,
+                          }}
+                        >
+                          Phone: {item.Phone}
+                        </Text>
                       </View>
-                      <Text style={{ fontFamily: Fonts.bold, fontSize: 13, color: "#10B981" }}>
+                      <Text
+                        style={{
+                          fontFamily: Fonts.bold,
+                          fontSize: 13,
+                          color: "#10B981",
+                        }}
+                      >
                         {item.VisitCount || 0} Visits
                       </Text>
                     </TouchableOpacity>
@@ -3829,12 +5388,25 @@ export default function QuickServePOSScreen() {
         >
           <TouchableOpacity
             activeOpacity={1}
-            style={[styles.memberModalCard, { width: "92%", maxWidth: 460, maxHeight: "85%" }]}
+            style={[
+              styles.memberModalCard,
+              { width: "92%", maxWidth: 460, maxHeight: "85%" },
+            ]}
           >
             {/* Header */}
             <View style={styles.memberModalHeader}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={[styles.memberModalHeaderIcon, { backgroundColor: memberModalType === "CREDIT" ? "#EEF2FF" : "#FEF3C7" }]}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <View
+                  style={[
+                    styles.memberModalHeaderIcon,
+                    {
+                      backgroundColor:
+                        memberModalType === "CREDIT" ? "#EEF2FF" : "#FEF3C7",
+                    },
+                  ]}
+                >
                   <Ionicons
                     name={memberModalType === "CREDIT" ? "wallet" : "ribbon"}
                     size={20}
@@ -3848,8 +5420,8 @@ export default function QuickServePOSScreen() {
                         ? "Quick Add Credit Customer"
                         : "Quick Add Member"
                       : memberModalType === "CREDIT"
-                      ? "Select Credit Customer"
-                      : "Select Member"}
+                        ? "Select Credit Customer"
+                        : "Select Member"}
                   </Text>
                   <Text style={styles.memberModalSubtitle}>
                     {memberModalType === "CREDIT"
@@ -3858,14 +5430,20 @@ export default function QuickServePOSScreen() {
                   </Text>
                 </View>
               </View>
-              <TouchableOpacity onPress={() => setShowMemberModal(false)} style={styles.memberModalCloseBtn}>
+              <TouchableOpacity
+                onPress={() => setShowMemberModal(false)}
+                style={styles.memberModalCloseBtn}
+              >
                 <Ionicons name="close" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
 
             {isQuickAddMode ? (
               /* QUICK ADD FORM */
-              <ScrollView showsVerticalScrollIndicator={false} style={{ marginVertical: 10 }}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                style={{ marginVertical: 10 }}
+              >
                 <View style={styles.quickAddFormField}>
                   <Text style={styles.quickAddLabel}>Customer Name *</Text>
                   <TextInput
@@ -3890,7 +5468,9 @@ export default function QuickServePOSScreen() {
                 </View>
 
                 <View style={styles.quickAddFormField}>
-                  <Text style={styles.quickAddLabel}>Email Address (Optional)</Text>
+                  <Text style={styles.quickAddLabel}>
+                    Email Address (Optional)
+                  </Text>
                   <TextInput
                     style={styles.quickAddInput}
                     placeholder="Enter email address"
@@ -3933,9 +5513,17 @@ export default function QuickServePOSScreen() {
                     <Text style={styles.modalCancelText}>Back to Search</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.modalSaveBtn, { flex: 1 }, (!newName.trim() || !newPhone.trim() || addingCustomer) && { opacity: 0.6 }]}
+                    style={[
+                      styles.modalSaveBtn,
+                      { flex: 1 },
+                      (!newName.trim() ||
+                        !newPhone.trim() ||
+                        addingCustomer) && { opacity: 0.6 },
+                    ]}
                     onPress={handleQuickAddCustomer}
-                    disabled={!newName.trim() || !newPhone.trim() || addingCustomer}
+                    disabled={
+                      !newName.trim() || !newPhone.trim() || addingCustomer
+                    }
                   >
                     {addingCustomer ? (
                       <ActivityIndicator color="#FFFFFF" size="small" />
@@ -3949,9 +5537,16 @@ export default function QuickServePOSScreen() {
               /* SEARCH & SELECT MODE */
               <View style={{ flex: 1, minHeight: 280 }}>
                 {/* Search Bar + Quick Add Button */}
-                <View style={{ flexDirection: "row", gap: 8, marginVertical: 10 }}>
+                <View
+                  style={{ flexDirection: "row", gap: 8, marginVertical: 10 }}
+                >
                   <View style={styles.memberSearchBar}>
-                    <Ionicons name="search" size={18} color="#64748B" style={{ marginRight: 6 }} />
+                    <Ionicons
+                      name="search"
+                      size={18}
+                      color="#64748B"
+                      style={{ marginRight: 6 }}
+                    />
                     <TextInput
                       style={styles.memberSearchInput}
                       placeholder="Search by Name or Phone..."
@@ -3960,7 +5555,9 @@ export default function QuickServePOSScreen() {
                       onChangeText={setMemberQuery}
                       autoFocus
                     />
-                    {searchingMembers && <ActivityIndicator size="small" color="#FF5A16" />}
+                    {searchingMembers && (
+                      <ActivityIndicator size="small" color="#FF5A16" />
+                    )}
                   </View>
 
                   <TouchableOpacity
@@ -3980,26 +5577,49 @@ export default function QuickServePOSScreen() {
                 </View>
 
                 {/* Customer / Members List */}
-                <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  style={{ flex: 1 }}
+                >
                   {membersList.length === 0 ? (
-                    <View style={{ alignItems: "center", justifyContent: "center", paddingVertical: 36 }}>
+                    <View
+                      style={{
+                        alignItems: "center",
+                        justifyContent: "center",
+                        paddingVertical: 36,
+                      }}
+                    >
                       <Ionicons
-                        name={memberModalType === "CREDIT" ? "wallet-outline" : "ribbon-outline"}
+                        name={
+                          memberModalType === "CREDIT"
+                            ? "wallet-outline"
+                            : "ribbon-outline"
+                        }
                         size={40}
                         color="#CBD5E1"
                         style={{ marginBottom: 8 }}
                       />
-                      <Text style={{ fontFamily: Fonts.medium, fontSize: 14, color: "#64748B" }}>
-                        {memberQuery ? "No matching accounts found" : "Type above to search or click Add"}
+                      <Text
+                        style={{
+                          fontFamily: Fonts.medium,
+                          fontSize: 14,
+                          color: "#64748B",
+                        }}
+                      >
+                        {memberQuery
+                          ? "No matching accounts found"
+                          : "Type above to search or click Add"}
                       </Text>
                     </View>
                   ) : (
                     membersList.map((item: any, idx: number) => {
-                      const isSelected = selectedMember?.MemberId === item.MemberId;
+                      const isSelected =
+                        selectedMember?.MemberId === item.MemberId;
                       const availCredit =
                         item.AvailableCredit !== undefined
                           ? Number(item.AvailableCredit)
-                          : Number(item.CreditLimit || 0) - Number(item.CurrentBalance || 0);
+                          : Number(item.CreditLimit || 0) -
+                            Number(item.CurrentBalance || 0);
 
                       return (
                         <TouchableOpacity
@@ -4015,17 +5635,36 @@ export default function QuickServePOSScreen() {
                           }}
                         >
                           <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                              <Text style={styles.memberListItemName}>{item.Name}</Text>
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 6,
+                              }}
+                            >
+                              <Text style={styles.memberListItemName}>
+                                {item.Name}
+                              </Text>
                               {item.IsActive === false && (
-                                <Text style={styles.inactivePillText}>(Inactive)</Text>
+                                <Text style={styles.inactivePillText}>
+                                  (Inactive)
+                                </Text>
                               )}
                             </View>
-                            <Text style={styles.memberListItemPhone}>Phone: {item.Phone}</Text>
+                            <Text style={styles.memberListItemPhone}>
+                              Phone: {item.Phone}
+                            </Text>
                           </View>
                           <View style={{ alignItems: "flex-end" }}>
-                            <Text style={styles.memberListItemAvailLabel}>Avail Credit</Text>
-                            <Text style={[styles.memberListItemAvailVal, availCredit < 0 && { color: "#EF4444" }]}>
+                            <Text style={styles.memberListItemAvailLabel}>
+                              Avail Credit
+                            </Text>
+                            <Text
+                              style={[
+                                styles.memberListItemAvailVal,
+                                availCredit < 0 && { color: "#EF4444" },
+                              ]}
+                            >
                               ${availCredit.toFixed(2)}
                             </Text>
                           </View>
@@ -4057,7 +5696,9 @@ export default function QuickServePOSScreen() {
         }}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.terminalModalCard, { width: "90%", maxWidth: 420 }]}>
+          <View
+            style={[styles.terminalModalCard, { width: "90%", maxWidth: 420 }]}
+          >
             <View style={styles.terminalIconWrap}>
               {terminalStatus === "processing" ? (
                 <ActivityIndicator size="large" color="#059669" />
@@ -4074,19 +5715,19 @@ export default function QuickServePOSScreen() {
               {terminalStatus === "processing"
                 ? "Waiting for Terminal Payment"
                 : terminalStatus === "success"
-                ? "Payment Approved!"
-                : terminalStatus === "cancelled"
-                ? "Payment Cancelled"
-                : "Payment Declined"}
+                  ? "Payment Approved!"
+                  : terminalStatus === "cancelled"
+                    ? "Payment Cancelled"
+                    : "Payment Declined"}
             </Text>
 
-            <Text style={styles.terminalSubtitle}>
-              {terminalMessage}
-            </Text>
+            <Text style={styles.terminalSubtitle}>{terminalMessage}</Text>
 
             <View style={styles.terminalAmountBox}>
               <Text style={styles.terminalAmountLabel}>Payable Total</Text>
-              <Text style={styles.terminalAmountValue}>${finalTotal.toFixed(2)}</Text>
+              <Text style={styles.terminalAmountValue}>
+                ${finalTotal.toFixed(2)}
+              </Text>
             </View>
 
             {terminalStatus === "processing" ? (
@@ -4097,7 +5738,9 @@ export default function QuickServePOSScreen() {
                   setTerminalStatus("idle");
                 }}
               >
-                <Text style={styles.terminalCancelBtnText}>Dismiss / Cancel</Text>
+                <Text style={styles.terminalCancelBtnText}>
+                  Dismiss / Cancel
+                </Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
