@@ -2282,31 +2282,6 @@ export default function MenuScreen() {
                                       />
                                     </View>
                                   )}
-
-                                  {multiselect && isSelected ? (
-                                    <View style={styles.modifierCardQtyContainer}>
-                                      <TouchableOpacity
-                                        onPress={(e) => {
-                                          e.stopPropagation();
-                                          adjustModifierQuantity(m, gId, -1);
-                                        }}
-                                        style={styles.modifierCardQtyBtn}
-                                      >
-                                        <Ionicons name="remove" size={12} color={Theme.primary} />
-                                      </TouchableOpacity>
-                                      <Text style={styles.modifierCardQtyText}>{qty}</Text>
-                                      <TouchableOpacity
-                                        onPress={(e) => {
-                                          e.stopPropagation();
-                                          adjustModifierQuantity(m, gId, 1);
-                                        }}
-                                        disabled={isDisabled}
-                                        style={[styles.modifierCardQtyBtn, isDisabled && { borderColor: '#ddd' }]}
-                                      >
-                                        <Ionicons name="add" size={12} color={isDisabled ? '#ccc' : Theme.primary} />
-                                      </TouchableOpacity>
-                                    </View>
-                                  ) : null}
                                 </TouchableOpacity>
                               );
                             })}

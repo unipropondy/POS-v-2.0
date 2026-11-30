@@ -1697,9 +1697,12 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     maxSelect: number,
   ) => {
     setComboError(null);
+    const rawMax = Number(maxSelect || 0);
+    const allowMulti = Boolean(isMulti) || rawMax > 1;
+    const effectiveMax = allowMulti ? (rawMax > 0 ? rawMax : 999) : 1;
     const current = comboSelections[groupId] || [];
-    if (!current.includes(option.dishId) && isMulti && current.length >= maxSelect) {
-      showErrorToast(`You can select up to ${maxSelect} option(s) for this group.`);
+    if (!current.includes(option.dishId) && allowMulti && current.length >= effectiveMax) {
+      showErrorToast(`You can select up to ${effectiveMax} option(s) for this group.`);
       return;
     }
     setComboSelections((prev) => {
@@ -1710,8 +1713,8 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
           [groupId]: prevCurrent.filter((id) => id !== option.dishId),
         };
       } else {
-        if (isMulti) {
-          if (prevCurrent.length >= maxSelect) {
+        if (allowMulti) {
+          if (prevCurrent.length >= effectiveMax) {
             return prev;
           }
           return {
