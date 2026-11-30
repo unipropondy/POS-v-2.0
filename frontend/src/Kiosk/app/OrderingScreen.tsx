@@ -406,19 +406,6 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
   };
 
   useEffect(() => {
-    const isProcessing = showYeahPayModal && yeahPayStatus === "PROCESSING";
-    isYeahPayProcessingRef.current = isProcessing;
-    if (isProcessing) {
-      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
-      if (countdownIntervalRef.current)
-        clearInterval(countdownIntervalRef.current);
-      setShowInactivityModal(false);
-    } else {
-      resetIdleTimer();
-    }
-  }, [showYeahPayModal, yeahPayStatus]);
-
-  useEffect(() => {
     resetIdleTimer();
 
     // Attach global user interaction listeners on web so touches/clicks inside Modals, Keypads, etc. always reset idle timer
@@ -626,6 +613,19 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
   const [yeahPayMsg, setYeahPayMsg] = useState("");
   const [yeahPayDetails, setYeahPayDetails] = useState<any>(null);
   const [yeahPayPayableAmount, setYeahPayPayableAmount] = useState("0.00");
+
+  useEffect(() => {
+    const isProcessing = showYeahPayModal && yeahPayStatus === "PROCESSING";
+    isYeahPayProcessingRef.current = isProcessing;
+    if (isProcessing) {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (countdownIntervalRef.current)
+        clearInterval(countdownIntervalRef.current);
+      setShowInactivityModal(false);
+    } else {
+      resetIdleTimer();
+    }
+  }, [showYeahPayModal, yeahPayStatus]);
 
   // Kiosk Thank You Overlay
   const [kioskThankYouOrderId, setKioskThankYouOrderId] = useState<
