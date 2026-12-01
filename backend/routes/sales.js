@@ -9,15 +9,24 @@ router.get("/payment-methods", async (req, res) => {
     const colCheck = await pool.request().query(`
       SELECT
         COL_LENGTH('dbo.Paymode', 'Kiosk_Active') AS hasKioskActive,
-        COL_LENGTH('dbo.Paymode', 'Image') AS hasImage
+        COL_LENGTH('dbo.Paymode', 'Image') AS hasImage,
+        COL_LENGTH('dbo.Paymode', 'PaymodeImage') AS hasPaymodeImage
     `);
     const hasKioskActive = !!colCheck.recordset?.[0]?.hasKioskActive;
     const hasImage = !!colCheck.recordset?.[0]?.hasImage;
+    const hasPaymodeImage = !!colCheck.recordset?.[0]?.hasPaymodeImage;
 
     const kioskSelect = hasKioskActive
       ? "ISNULL(Kiosk_Active, 0) as kioskActive"
       : "ISNULL(Active, 1) as kioskActive";
-    const imageSelect = hasImage ? "Image as image" : "NULL as image";
+    const imageSelect =
+      hasImage && hasPaymodeImage
+        ? "COALESCE(NULLIF(LTRIM(RTRIM(CAST(Image AS NVARCHAR(MAX)))), ''), NULLIF(LTRIM(RTRIM(CAST(PaymodeImage AS NVARCHAR(MAX)))), '')) as image"
+        : hasImage
+          ? "Image as image"
+          : hasPaymodeImage
+            ? "PaymodeImage as image"
+            : "NULL as image";
     const whereClause =
       isKiosk && hasKioskActive ? "WHERE ISNULL(Kiosk_Active, 0) = 1" : "";
 
