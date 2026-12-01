@@ -4275,9 +4275,21 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                           </Text>
                         </View>
 
-                        <Text style={styles.dishPrice}>
-                          ${Number(item.Price || 0).toFixed(2)}
-                        </Text>
+                        {!(
+                          (item.IsCombo === true ||
+                            item.IsCombo === 1 ||
+                            String(item.IsCombo) === "1" ||
+                            String(item.IsCombo).toLowerCase() === "true" ||
+                            item.isCombo === true ||
+                            item.isCombo === 1 ||
+                            String(item.isCombo) === "1" ||
+                            String(item.isCombo).toLowerCase() === "true") &&
+                          Number(item.Price || 0) <= 0
+                        ) && (
+                          <Text style={styles.dishPrice}>
+                            ${Number(item.Price || 0).toFixed(2)}
+                          </Text>
+                        )}
                       </View>
                     </TouchableOpacity>
                   );
@@ -5532,6 +5544,18 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                         {imgUri ? (
                           <Image
                             source={{ uri: imgUri }}
+                            style={styles.paymentCardImg}
+                            resizeMode="contain"
+                          />
+                        ) : isCard ? (
+                          <Image
+                            source={cardPaymentImg}
+                            style={styles.paymentCardImg}
+                            resizeMode="contain"
+                          />
+                        ) : isPayNow ? (
+                          <Image
+                            source={payNowPaymentImg}
                             style={styles.paymentCardImg}
                             resizeMode="contain"
                           />

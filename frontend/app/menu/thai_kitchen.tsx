@@ -252,7 +252,17 @@ const DishCard = React.memo(
           <View style={{ backgroundColor: "#F59E0B22", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, marginTop: 4, borderWidth: 1, borderColor: "#F59E0B44", alignSelf: "center" }}>
             <Text style={{ fontSize: isLandscape ? 9 : isPhone ? 9.5 : 11, color: "#B45309", fontFamily: Fonts.bold }}>OPEN PRICE</Text>
           </View>
-        ) : (
+        ) : !(
+          (dish.IsCombo === true ||
+            dish.IsCombo === 1 ||
+            String(dish.IsCombo) === "1" ||
+            String(dish.IsCombo).toLowerCase() === "true" ||
+            dish.isCombo === true ||
+            dish.isCombo === 1 ||
+            String(dish.isCombo) === "1" ||
+            String(dish.isCombo).toLowerCase() === "true") &&
+          Number(dish.Price || 0) <= 0
+        ) ? (
           <Text
             style={[
               styles.dishPrice,
@@ -270,7 +280,7 @@ const DishCard = React.memo(
               return `${currencySymbol}${(dish.Price || 0).toFixed(2)}`;
             })()}
           </Text>
-        )}
+        ) : null}
         {isSoldOut && (
           <View style={{ backgroundColor: "#EF444422", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, marginTop: 2, borderWidth: 1, borderColor: "#EF444444", alignSelf: "center" }}>
             <Text style={{ fontSize: 9, color: "#EF4444", fontFamily: Fonts.bold }}>SOLD OUT</Text>
