@@ -6,15 +6,29 @@ router.get("/payment-methods", async (req, res) => {
   try {
     const pool = await poolPromise;
     const isKiosk = req.query.kiosk === "1" || req.query.kiosk === "true";
-    const whereClause = isKiosk ? "WHERE ISNULL(Kiosk_Active, 0) = 1" : "";
+    const colCheck = await pool.request().query(`
+      SELECT
+        COL_LENGTH('dbo.Paymode', 'Kiosk_Active') AS hasKioskActive,
+        COL_LENGTH('dbo.Paymode', 'Image') AS hasImage
+    `);
+    const hasKioskActive = !!colCheck.recordset?.[0]?.hasKioskActive;
+    const hasImage = !!colCheck.recordset?.[0]?.hasImage;
+
+    const kioskSelect = hasKioskActive
+      ? "ISNULL(Kiosk_Active, 0) as kioskActive"
+      : "ISNULL(Active, 1) as kioskActive";
+    const imageSelect = hasImage ? "Image as image" : "NULL as image";
+    const whereClause =
+      isKiosk && hasKioskActive ? "WHERE ISNULL(Kiosk_Active, 0) = 1" : "";
+
     const result = await pool.request().query(`
         SELECT 
           RTRIM(LTRIM(PayMode))       as payMode,
           RTRIM(LTRIM(Description))   as description,
           Position,
           Active        as active,
-          ISNULL(Kiosk_Active, 0)    as kioskActive,
-          Image         as image,
+          ${kioskSelect},
+          ${imageSelect},
           DeviceSN,
           DeviceSalt,
           YeahPayEnabled,
@@ -30,6 +44,23 @@ router.get("/payment-methods", async (req, res) => {
       let image = r.image;
       if (Buffer.isBuffer(image)) {
         image = `data:image/png;base64,${image.toString("base64")}`;
+      } else if (typeof image === "string") {
+        const trimmed = image.trim();
+        if (
+          trimmed &&
+          !trimmed.startsWith("data:") &&
+          !trimmed.startsWith("http://") &&
+          !trimmed.startsWith("https://") &&
+          !trimmed.startsWith("/") &&
+          (trimmed.startsWith("iVBOR") ||
+            trimmed.startsWith("/9j/") ||
+            trimmed.startsWith("R0lGOD") ||
+            trimmed.startsWith("UklGR") ||
+            trimmed.length > 100)
+        ) {
+          const mime = trimmed.startsWith("/9j/") ? "image/jpeg" : "image/png";
+          image = `data:${mime};base64,${trimmed}`;
+        }
       }
       return { ...r, image: image || null };
     });
