@@ -5597,7 +5597,6 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
             </View>
 
             <Text style={styles.yeahPayTitle}>YeahPay Cloud Terminal</Text>
-            <Text style={styles.yeahPaySubtitle}>Thermal Buddy Gateway</Text>
 
             {/* Amount Box */}
             <View style={styles.yeahPayAmountBox}>

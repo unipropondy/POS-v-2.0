@@ -142,7 +142,7 @@ class BillPDFGenerator {
         // ✅ FIX: Handle GST percentage correctly (allow 0)
         const gstPercentage =
           settings.GSTPercentage !== undefined &&
-          settings.GSTPercentage !== null
+            settings.GSTPercentage !== null
             ? settings.GSTPercentage
             : 9;
 
@@ -624,11 +624,11 @@ class BillPDFGenerator {
         const modifiersHTML =
           item.modifiers && Array.isArray(item.modifiers)
             ? item.modifiers
-                .map((m: any) => {
-                  const mName = (m.ModifierName || m.name || "").trim();
-                  return `<div class="item-modifiers">+ ${mName}</div>`;
-                })
-                .join("")
+              .map((m: any) => {
+                const mName = (m.ModifierName || m.name || "").trim();
+                return `<div class="item-modifiers">+ ${mName}</div>`;
+              })
+              .join("")
             : "";
 
         let comboSels =
@@ -660,30 +660,30 @@ class BillPDFGenerator {
 
         const comboSelectionsHTML = hasCombo
           ? comboSels
-              .map((group: any) => {
-                const choices =
-                  group.items ||
-                  group.dishes ||
-                  group.selections ||
-                  group.selectedDishes ||
-                  (Array.isArray(group) ? group : (group.name || group.DishName || group.itemName || group.dishName ? [group] : []));
-                if (Array.isArray(choices)) {
-                  return (
-                    choices
-                      .map((opt: any) => {
-                        const effectiveAdd =
-                          parseFloat(opt.surcharge || 0) +
-                          parseFloat(opt.dishPrice || 0);
-                        const optName =
-                          opt.name || opt.DishName || opt.itemName || opt.dishName || "";
-                        return `<div class="item-modifiers">- ${optName}${effectiveAdd > 0 ? ` (+${currencySymbol}${effectiveAdd.toFixed(2)})` : ""}</div>`;
-                      })
-                      .join("") || ""
-                  );
-                }
-                return "";
-              })
-              .join("")
+            .map((group: any) => {
+              const choices =
+                group.items ||
+                group.dishes ||
+                group.selections ||
+                group.selectedDishes ||
+                (Array.isArray(group) ? group : (group.name || group.DishName || group.itemName || group.dishName ? [group] : []));
+              if (Array.isArray(choices)) {
+                return (
+                  choices
+                    .map((opt: any) => {
+                      const effectiveAdd =
+                        parseFloat(opt.surcharge || 0) +
+                        parseFloat(opt.dishPrice || 0);
+                      const optName =
+                        opt.name || opt.DishName || opt.itemName || opt.dishName || "";
+                      return `<div class="item-modifiers">- ${optName}${effectiveAdd > 0 ? ` (+${currencySymbol}${effectiveAdd.toFixed(2)})` : ""}</div>`;
+                    })
+                    .join("") || ""
+                );
+              }
+              return "";
+            })
+            .join("")
           : "";
 
         return `
@@ -694,48 +694,48 @@ class BillPDFGenerator {
                     ${modifiersHTML}
                     ${comboSelectionsHTML}
                     ${(() => {
-                      const discAmt = Number(
-                        item.discountAmount ?? item.discount ?? 0,
-                      );
-                      if (discAmt > 0) {
-                        const discType = item.discountType || "percentage";
-                        const isCombo =
-                          item.isCombo === true ||
-                          String(item.isCombo) === "1" ||
-                          item.isCombo === 1;
-                        const discountBasis = isCombo
-                          ? (item.basePrice ?? item.price ?? 0)
-                          : (item.price ?? 0);
-                        const qtyNumItem =
-                          Number(item.qty ?? item.quantity ?? 1) || 1;
-                        const baseItemTotal =
-                          (Number(item.price ?? 0) || 0) * qtyNumItem;
-                        let itemDiscount = 0;
-                        if (discType === "percentage") {
-                          itemDiscount =
-                            discountBasis * (discAmt / 100) * qtyNumItem;
-                        } else if (discType === "FOC") {
-                          itemDiscount = baseItemTotal;
-                        } else {
-                          itemDiscount =
-                            Math.min(discAmt, discountBasis) * qtyNumItem;
-                        }
-                        const afterDiscTotal = Math.max(
-                          0,
-                          baseItemTotal - itemDiscount,
-                        );
-                        const discLabel =
-                          discType === "FOC"
-                            ? "Discount (FOC)"
-                            : discType === "percentage"
-                              ? `Discount (${discAmt}%)`
-                              : "Discount";
-                        return `
+            const discAmt = Number(
+              item.discountAmount ?? item.discount ?? 0,
+            );
+            if (discAmt > 0) {
+              const discType = item.discountType || "percentage";
+              const isCombo =
+                item.isCombo === true ||
+                String(item.isCombo) === "1" ||
+                item.isCombo === 1;
+              const discountBasis = isCombo
+                ? (item.basePrice ?? item.price ?? 0)
+                : (item.price ?? 0);
+              const qtyNumItem =
+                Number(item.qty ?? item.quantity ?? 1) || 1;
+              const baseItemTotal =
+                (Number(item.price ?? 0) || 0) * qtyNumItem;
+              let itemDiscount = 0;
+              if (discType === "percentage") {
+                itemDiscount =
+                  discountBasis * (discAmt / 100) * qtyNumItem;
+              } else if (discType === "FOC") {
+                itemDiscount = baseItemTotal;
+              } else {
+                itemDiscount =
+                  Math.min(discAmt, discountBasis) * qtyNumItem;
+              }
+              const afterDiscTotal = Math.max(
+                0,
+                baseItemTotal - itemDiscount,
+              );
+              const discLabel =
+                discType === "FOC"
+                  ? "Discount (FOC)"
+                  : discType === "percentage"
+                    ? `Discount (${discAmt}%)`
+                    : "Discount";
+              return `
                           <div style="font-size: 8.5px; color: #555; font-style: italic; margin-top: 0.5mm;">${discLabel}: -${currencySymbol}${itemDiscount.toFixed(2)}</div>
                         `;
-                      }
-                      return "";
-                    })()}
+            }
+            return "";
+          })()}
                 </td>
                 <td class="item-qty">${item.qty || item.quantity}</td>
                 <td class="item-price">${currencySymbol}${item.price.toFixed(2)}</td>
@@ -987,43 +987,40 @@ class BillPDFGenerator {
         <div class="print-wrapper">
           <div class="receipt">
           
-          ${
-            saleData.isCheckout
-              ? `
+          ${saleData.isCheckout
+        ? `
             <div style="text-align: center; border: 2.5px solid #000; padding: 1.5mm; margin-bottom: 4mm; font-weight: 900; font-size: 18px; letter-spacing: 2px;">
               CHECKOUT BILL
             </div>
           `
-              : ""
-          }
+        : ""
+      }
 
           <!-- Logo Header -->
           <div class="logo-header">
-            ${
-              showCompanyLogo && companyLogoUrl
-                ? `<img src="${companyLogoUrl}" class="company-logo" />`
-                : '<div style="width:45px"></div>'
-            }
+            ${showCompanyLogo && companyLogoUrl
+        ? `<img src="${companyLogoUrl}" class="company-logo" />`
+        : '<div style="width:45px"></div>'
+      }
             <div class="shop-info">
               <div class="shop-name">${saleData.shopName || company.name || "POS SYSTEM"}</div>
               <div class="shop-address">${String(
-                saleData.shopAddress || company.address || "",
-              )
-                .split(/\r?\n/)
-                .map((l) => l.trim())
-                .filter(Boolean)
-                .join("<br/>")}</div>
+        saleData.shopAddress || company.address || "",
+      )
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join("<br/>")}</div>
               ${saleData.shopGst || company.gstNo ? `<div class="gst-no">GST: ${saleData.shopGst || company.gstNo}</div>` : ""}
               <div class="contact">
                 ${saleData.shopPhone || company.phone ? `<div>Ph: ${saleData.shopPhone || company.phone}</div>` : ""} 
                 ${saleData.shopEmail || company.email ? `<div>Email: ${saleData.shopEmail || company.email}</div>` : ""}
               </div>
             </div>
-            ${
-              showHalalLogo && halalLogoUrl
-                ? `<img src="${halalLogoUrl}" class="halal-logo" />`
-                : '<div style="width:45px"></div>'
-            }
+            ${showHalalLogo && halalLogoUrl
+        ? `<img src="${halalLogoUrl}" class="halal-logo" />`
+        : '<div style="width:45px"></div>'
+      }
           </div>
           
         
@@ -1033,35 +1030,32 @@ class BillPDFGenerator {
             <div class="bill-box">
               <div class="detail-row">
                 <span class="detail-label">INVOICE NO: ${billNo}</span>
-                ${
-                  saleData.tableNo
-                    ? `
+                ${saleData.tableNo
+        ? `
                   <span class="detail-value" style="font-size: 14px; font-weight: bold;">
-                    ${
-                      saleData.orderType === "TAKEAWAY" ||
-                      saleData.isTakeaway ||
-                      String(saleData.tableNo)
-                        .toUpperCase()
-                        .includes("TAKEAWAY") ||
-                      String(saleData.tableNo).toUpperCase().startsWith("TW")
-                        ? "TAKEAWAY"
-                        : `TABLE: ${/^\d+$/.test(String(saleData.tableNo).trim()) ? String(saleData.tableNo).trim().padStart(2, "0") : String(saleData.tableNo).replace(/\s*\(quick serve\)/gi, "")}`
-                    }
+                    ${saleData.orderType === "TAKEAWAY" ||
+          saleData.isTakeaway ||
+          String(saleData.tableNo)
+            .toUpperCase()
+            .includes("TAKEAWAY") ||
+          String(saleData.tableNo).toUpperCase().startsWith("TW")
+          ? "TAKEAWAY"
+          : `TABLE: ${/^\d+$/.test(String(saleData.tableNo).trim()) ? String(saleData.tableNo).trim().padStart(2, "0") : String(saleData.tableNo).replace(/\s*\(quick serve\)/gi, "")}`
+        }
                   </span>
                 `
-                    : ""
-                }
+        : ""
+      }
               </div>
-              ${
-                saleData.waiterName && saleData.waiterName !== "Staff"
-                  ? `
+              ${saleData.waiterName && saleData.waiterName !== "Staff"
+        ? `
                 <div class="detail-row" style="margin-top: 1mm;">
                   <span class="detail-label" style="font-size: 9px; color: #666;">WAITER:</span>
                   <span class="detail-value" style="font-size: 9px; color: #666;">${saleData.waiterName}</span>
                 </div>
               `
-                  : ""
-              }
+        : ""
+      }
             </div>
             
             <!-- ✅ ORIGINAL SALE DATE (DD/MM/YYYY) -->
@@ -1072,26 +1066,24 @@ class BillPDFGenerator {
               </span>
             </div>
             
-            ${
-              company.cashierName
-                ? `
+            ${company.cashierName
+        ? `
             <div class="detail-row">
                <span class="detail-label">CASHIER:</span>
                <span class="detail-value">${company.cashierName}</span>
             </div>
             `
-                : ""
-            }
-            ${
-              saleData.mobileNo
-                ? `
+        : ""
+      }
+            ${saleData.mobileNo
+        ? `
             <div class="detail-row">
                <span class="detail-label">MEMBER PHONE:</span>
                <span class="detail-value">${saleData.mobileNo}</span>
             </div>
             `
-                : ""
-            }
+        : ""
+      }
           </div>
           
           <!-- Items Table -->
@@ -1109,86 +1101,79 @@ class BillPDFGenerator {
           
           <!-- Totals -->
           <div class="totals">
-            ${
-              hasAnyDiscount
-                ? `
+            ${hasAnyDiscount
+        ? `
             <div class="total-row">
               <span>Sub Total:</span>
               <span>${currencySymbol}${originalSubTotal.toFixed(2)}</span>
             </div>
-            ${
-              totalItemDiscount > 0
-                ? `
+            ${totalItemDiscount > 0
+          ? `
             <div class="total-row">
               <span>Item Discounts:</span>
               <span>-${currencySymbol}${totalItemDiscount.toFixed(2)}</span>
             </div>
             `
-                : ""
-            }
-            ${
-              hasOrderDiscount
-                ? `
+          : ""
+        }
+            ${hasOrderDiscount
+          ? `
             <div class="total-row">
               <span>Discount${finalDiscountInfo?.type === "percentage" ? ` (${finalDiscountInfo?.value}%)` : ""}:</span>
               <span>-${currencySymbol}${normalDiscount.toFixed(2)}</span>
             </div>
             `
-                : ""
-            }
+          : ""
+        }
             <div class="total-row" style="margin-top: 1.5mm; border-top: 1px dashed #ccc; padding-top: 1.5mm;">
               <span>Net Amount:</span>
               <span>${currencySymbol}${amountWithoutGST.toFixed(2)}</span>
             </div>
             `
-                : `
+        : `
             <div class="total-row">
               <span>Sub Total:</span>
               <span>${currencySymbol}${amountWithoutGST.toFixed(2)}</span>
             </div>
             `
-            }
+      }
             
-             ${
-               hasSC
-                 ? `
+             ${hasSC
+        ? `
              <div class="total-row">
                <span>${allItemsHaveSC ? "Service Charge" : "Item Service Charge"}:</span>
                <span>${currencySymbol}${serviceChargeAmount.toFixed(2)}</span>
              </div>
              `
-                 : ""
-             }
-             ${
-               takeawayCharge > 0
-                 ? `
+        : ""
+      }
+             ${takeawayCharge > 0
+        ? `
               <div class="total-row">
                 <span>Takeaway Charges:</span>
                 <span>${currencySymbol}${takeawayCharge.toFixed(2)}</span>
               </div>
               `
-                 : ""
-             }
-             ${
-               hasGST && gstAmount > 0
-                 ? `
+        : ""
+      }
+             ${hasGST && gstAmount > 0
+        ? `
              <div class="total-row">
                <span>GST (${gstRate}%):</span>
                <span>${currencySymbol}${gstAmount.toFixed(2)}</span>
              </div>
              `
-                 : ""
-             }
-             ${
-               printedRoundOff && printedRoundOff !== 0
-                 ? `
+        : ""
+      }
+             ${printedRoundOff && printedRoundOff !== 0
+        ? `
              <div class="total-row">
                <span>Round Off:</span>
                <span>${printedRoundOff > 0 ? "+" : ""}${currencySymbol}${printedRoundOff.toFixed(2)}</span>
              </div>
              `
-                 : ""
-             }
+        : ""
+      }
             <div class="grand-total">
               <span>${hasGST ? "GRAND TOTAL (incl GST):" : "GRAND TOTAL:"}</span>
               <span>${currencySymbol}${finalTotal.toFixed(2)}</span>
@@ -1197,43 +1182,40 @@ class BillPDFGenerator {
           
           <!-- Payment Info -->
           <div class="payment-info">
-            ${
-              saleData.isCheckout
-                ? `
+            ${saleData.isCheckout
+        ? `
               <div class="payment-row" style="margin-top: 5mm; border: 2px solid #000; padding: 2mm; text-align: center; justify-content: center;">
                 <span class="payment-label" style="font-size: 14px;">PAYMENT STATUS: PENDING</span>
               </div>
             `
-                : `
-              ${
-                saleData.payments &&
-                Array.isArray(saleData.payments) &&
-                saleData.payments.length > 0
-                  ? `
+        : `
+              ${saleData.payments &&
+          Array.isArray(saleData.payments) &&
+          saleData.payments.length > 0
+          ? `
                 <div style="font-weight: bold; border-top: 1px dashed #ccc; margin-top: 2mm; padding-top: 2mm; font-size: 10px; text-align: left; text-transform: uppercase; margin-bottom: 1.5mm;">PAYMENT DETAILS</div>
                 ${saleData.payments
-                  .map((p: any) => {
-                    let mode = String(
-                      p.payMode || p.payModeName || p.Remarks || "Payment",
-                    ).toUpperCase();
-                    if (mode.trim() === "FOC") mode = "FOC (DISCOUNT)";
-                    return `
+            .map((p: any) => {
+              let mode = String(
+                p.payMode || p.payModeName || p.Remarks || "Payment",
+              ).toUpperCase();
+              if (mode.trim() === "FOC") mode = "FOC (DISCOUNT)";
+              return `
                   <div class="payment-row" style="font-size: 10px; font-weight: 700; display: flex; justify-content: space-between;">
                     <span>${mode}</span>
                     <span>${currencySymbol}${parseFloat(p.amount).toFixed(2)}</span>
                   </div>
                   `;
-                  })
-                  .join("")}
+            })
+            .join("")}
               `
-                  : `
+          : `
                 <div class="payment-row">
                   <span>PAYMENT:</span>
                   <span>${saleData.paymentMethod || "Cash"}</span>
                 </div>
-                ${
-                  saleData.cashPaid
-                    ? `
+                ${saleData.cashPaid
+            ? `
                 <div class="payment-row">
                   <span>PAID:</span>
                   <span>${currencySymbol}${saleData.cashPaid.toFixed(2)}</span>
@@ -1243,47 +1225,44 @@ class BillPDFGenerator {
                   <span>${currencySymbol}${(saleData.change || 0).toFixed(2)}</span>
                 </div>
                 `
-                    : ""
-                }
+            : ""
+          }
               `
-              }
+        }
             `
-            }
+      }
             
             <!-- 🏆 Print Reward point transaction stats on PDF Invoice -->
-            ${
-              parseFloat(saleData.rewardPointsEarned) > 0
-                ? `
+            ${parseFloat(saleData.rewardPointsEarned) > 0
+        ? `
               <div class="payment-row" style="font-size: 10px; font-weight: 700; display: flex; justify-content: space-between; background: #FFF7ED; padding: 1.5mm; border-radius: 4px; margin-top: 1.5mm;">
                 <span style="color: #F97316;">POINTS EARNED:</span>
                 <span style="color: #F97316;">+$${parseFloat(saleData.rewardPointsEarned).toFixed(2)}</span>
               </div>
             `
-                : ""
-            }
-            ${
-              parseFloat(saleData.memberRewardBalance) > 0
-                ? `
+        : ""
+      }
+            ${parseFloat(saleData.memberRewardBalance) > 0
+        ? `
               <div class="payment-row" style="font-size: 10px; font-weight: 700; display: flex; justify-content: space-between; padding: 1.5mm 0;">
                 <span>AVAILABLE MEMBER CREDIT:</span>
                 <span style="color: green;">$${parseFloat(saleData.memberRewardBalance).toFixed(2)}</span>
               </div>
             `
-                : ""
-            }
+        : ""
+      }
           </div>
           
           <!-- Footer -->
           <div class="footer">
-            ${
-              saleData.isCheckout
-                ? `
+            ${saleData.isCheckout
+        ? `
               <div class="thankyou">PLEASE PAY AT THE COUNTER</div>
             `
-                : `
+        : `
               <div class="thankyou">THANK YOU! COME AGAIN!</div>
             `
-            }
+      }
             <div class="copyright">SMART-CAFE BY UNIPROSG</div>
           </div>
           </div>
