@@ -5519,6 +5519,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                         : pm.description || pm.payMode || rawName;
 
                   const extraCharge = getExtraChargeForPaymode(methodKey);
+                  const imgUri = formatLogoUrl(pm.image || pm.Image);
 
                   return (
                     <TouchableOpacity
@@ -5528,22 +5529,18 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
                       activeOpacity={0.85}
                     >
                       <View style={styles.paymentImgWrap}>
-                        {isCard ? (
+                        {imgUri ? (
                           <Image
-                            source={cardPaymentImg}
+                            source={{ uri: imgUri }}
                             style={styles.paymentCardImg}
                             resizeMode="contain"
                           />
-                        ) : isPayNow ? (
-                          <Image
-                            source={payNowPaymentImg}
-                            style={styles.paymentCardImg}
-                            resizeMode="contain"
-                          />
-                        ) : isCash ? (
-                          <Text style={styles.paymentEmoji}>💵</Text>
                         ) : (
-                          <Text style={styles.paymentEmoji}>💳</Text>
+                          <Ionicons
+                            name="card-outline"
+                            size={44}
+                            color={labelColor}
+                          />
                         )}
                       </View>
                       <Text

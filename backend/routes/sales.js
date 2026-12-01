@@ -14,6 +14,7 @@ router.get("/payment-methods", async (req, res) => {
           Position,
           Active        as active,
           ISNULL(Kiosk_Active, 0)    as kioskActive,
+          Image         as image,
           DeviceSN,
           DeviceSalt,
           YeahPayEnabled,
@@ -25,7 +26,14 @@ router.get("/payment-methods", async (req, res) => {
         ${whereClause}
         ORDER BY Position ASC
       `);
-    res.json(result.recordset || []);
+    const rows = (result.recordset || []).map((r) => {
+      let image = r.image;
+      if (Buffer.isBuffer(image)) {
+        image = `data:image/png;base64,${image.toString("base64")}`;
+      }
+      return { ...r, image: image || null };
+    });
+    res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
