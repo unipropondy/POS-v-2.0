@@ -613,6 +613,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
   const [yeahPayMsg, setYeahPayMsg] = useState("");
   const [yeahPayDetails, setYeahPayDetails] = useState<any>(null);
   const [yeahPayPayableAmount, setYeahPayPayableAmount] = useState("0.00");
+  const [yeahPayMethodLabel, setYeahPayMethodLabel] = useState<"PayNow" | "Card">("PayNow");
 
   useEffect(() => {
     const isProcessing = showYeahPayModal && yeahPayStatus === "PROCESSING";
@@ -2953,6 +2954,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
       payWay === "PAYNOW" ? "TRADE.QRCODE.PayNowPay" : "TRADE.CARD.CONSUME";
 
     setShowPaymentPopup(false);
+    setYeahPayMethodLabel(payWay === "PAYNOW" ? "PayNow" : "Card");
     setShowYeahPayModal(true);
     setYeahPayStatus("PROCESSING");
     setYeahPayMsg(
@@ -5597,6 +5599,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
             </View>
 
             <Text style={styles.yeahPayTitle}>YeahPay Cloud Terminal</Text>
+            <Text style={styles.yeahPaySubtitle}>{yeahPayMethodLabel}</Text>
 
             {/* Amount Box */}
             <View style={styles.yeahPayAmountBox}>
@@ -5617,11 +5620,23 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
             </Text>
 
             {yeahPayStatus === "PROCESSING" && (
-              <ActivityIndicator
-                size="large"
-                color="#3b82f6"
-                style={{ marginVertical: 12 }}
-              />
+              <>
+                <View style={styles.yeahPayInstructionPill}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={20}
+                    color="#1d4ed8"
+                  />
+                  <Text style={styles.yeahPayInstructionText}>
+                    Please follow instructions on the Payment Terminal
+                  </Text>
+                </View>
+                <ActivityIndicator
+                  size="large"
+                  color="#3b82f6"
+                  style={{ marginVertical: 12 }}
+                />
+              </>
             )}
 
             {/* Transaction Details */}
@@ -8120,6 +8135,25 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 8,
+  },
+  yeahPayInstructionPill: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#e0edff",
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  yeahPayInstructionText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1d4ed8",
+    textAlign: "center",
   },
   yeahPayDetailsBox: {
     width: "100%",
