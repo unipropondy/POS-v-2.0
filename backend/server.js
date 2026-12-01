@@ -529,9 +529,10 @@ app.get(["/image/:id", "/api/image/:id"], (req, res) =>
 app.get(["/company/settings", "/api/company/settings"], (req, res) =>
   res.redirect("/api/company-settings"),
 );
-app.get(["/paymodes/list", "/api/paymodes/list"], (req, res) =>
-  res.redirect("/api/sales/payment-methods"),
-);
+app.get(["/paymodes/list", "/api/paymodes/list"], (req, res) => {
+  const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
+  res.redirect(`/api/sales/payment-methods${qs}`);
+});
 app.get(["/app-settings", "/api/app-settings"], (req, res) =>
   res.redirect("/api/menu/app-settings"),
 );

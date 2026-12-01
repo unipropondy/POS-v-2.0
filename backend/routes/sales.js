@@ -5,12 +5,15 @@ const { poolPromise } = require("../config/db");
 router.get("/payment-methods", async (req, res) => {
   try {
     const pool = await poolPromise;
+    const isKiosk = req.query.kiosk === "1" || req.query.kiosk === "true";
+    const whereClause = isKiosk ? "WHERE ISNULL(Kiosk_Active, 0) = 1" : "";
     const result = await pool.request().query(`
         SELECT 
           RTRIM(LTRIM(PayMode))       as payMode,
           RTRIM(LTRIM(Description))   as description,
           Position,
           Active        as active,
+          ISNULL(Kiosk_Active, 0)    as kioskActive,
           DeviceSN,
           DeviceSalt,
           YeahPayEnabled,
@@ -19,6 +22,7 @@ router.get("/payment-methods", async (req, res) => {
           ISNULL(IsEntertainment, 0) as isEntertainment,
           ISNULL(IsVoucher, 0)       as isVoucher
         FROM [dbo].[Paymode] 
+        ${whereClause}
         ORDER BY Position ASC
       `);
     res.json(result.recordset || []);

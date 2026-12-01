@@ -614,6 +614,10 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
   const [yeahPayDetails, setYeahPayDetails] = useState<any>(null);
   const [yeahPayPayableAmount, setYeahPayPayableAmount] = useState("0.00");
   const [yeahPayMethodLabel, setYeahPayMethodLabel] = useState<"PayNow" | "Card">("PayNow");
+  const yeahPayPollIntervalRef = useRef<any>(null);
+  const yeahPayCancelledRef = useRef<boolean>(false);
+  const [paymentCancelCountdown, setPaymentCancelCountdown] = useState<number | null>(null);
+  const paymentCancelTimerRef = useRef<any>(null);
 
   useEffect(() => {
     const isProcessing = showYeahPayModal && yeahPayStatus === "PROCESSING";
@@ -1018,7 +1022,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
             fetch(`${API}/settings`)
               .then((r) => r.json())
               .catch(() => ({})),
-            fetch(`${API}/paymodes/list`)
+            fetch(`${API}/paymodes/list?kiosk=1`)
               .then((r) => r.json())
               .catch(() => []),
             fetch(`${API}/kitchens?isKiosk=true`, {
@@ -2937,6 +2941,36 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
     }
   };
 
+  const handleYeahPayCancelOrFail = () => {
+    yeahPayCancelledRef.current = true;
+    isPaymentExecutingRef.current = false;
+    if (yeahPayPollIntervalRef.current) {
+      clearInterval(yeahPayPollIntervalRef.current);
+      yeahPayPollIntervalRef.current = null;
+    }
+    setYeahPayDetails(null);
+    fetch(`${API}/yeahpay/cancel`, { method: "POST" }).catch(() => {});
+    setShowYeahPayModal(false);
+    setShowPaymentPopup(true);
+
+    if (paymentCancelTimerRef.current) {
+      clearInterval(paymentCancelTimerRef.current);
+    }
+    setPaymentCancelCountdown(5);
+    paymentCancelTimerRef.current = setInterval(() => {
+      setPaymentCancelCountdown((prev) => {
+        if (prev === null || prev <= 1) {
+          if (paymentCancelTimerRef.current) {
+            clearInterval(paymentCancelTimerRef.current);
+            paymentCancelTimerRef.current = null;
+          }
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
   const handleYeahPayPayment = async (
     payWay: "CARD" | "PAYNOW",
     extraCharge = 0,
@@ -2952,6 +2986,17 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
 
     const action =
       payWay === "PAYNOW" ? "TRADE.QRCODE.PayNowPay" : "TRADE.CARD.CONSUME";
+
+    yeahPayCancelledRef.current = false;
+    if (yeahPayPollIntervalRef.current) {
+      clearInterval(yeahPayPollIntervalRef.current);
+      yeahPayPollIntervalRef.current = null;
+    }
+    if (paymentCancelTimerRef.current) {
+      clearInterval(paymentCancelTimerRef.current);
+      paymentCancelTimerRef.current = null;
+    }
+    setPaymentCancelCountdown(null);
 
     setShowPaymentPopup(false);
     setYeahPayMethodLabel(payWay === "PAYNOW" ? "PayNow" : "Card");
@@ -2980,6 +3025,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
       });
 
       const rawText = await res.text();
+      if (yeahPayCancelledRef.current) return;
       let data: any = {};
       try {
         data = JSON.parse(rawText);
@@ -3015,12 +3061,16 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
         let pollCount = 0;
         const maxPolls = 45;
         const pollInterval = setInterval(async () => {
+          if (yeahPayCancelledRef.current) {
+            clearInterval(pollInterval);
+            yeahPayPollIntervalRef.current = null;
+            return;
+          }
           pollCount++;
           if (pollCount > maxPolls) {
             clearInterval(pollInterval);
-            isPaymentExecutingRef.current = false;
-            setYeahPayStatus("FAILED");
-            setYeahPayMsg("Payment timeout on POS terminal. Please try again.");
+            yeahPayPollIntervalRef.current = null;
+            handleYeahPayCancelOrFail();
             return;
           }
 
@@ -3032,6 +3082,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
             });
 
             const queryData = await queryRes.json();
+            if (yeahPayCancelledRef.current) return;
             console.log("🔍 YeahPay Query Status:", queryData);
 
             // 🛡️ CRITICAL RULE: ZERO database insertion if pending, failed, or cancelled
@@ -3042,6 +3093,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
               queryData.status === 2
             ) {
               clearInterval(pollInterval);
+              yeahPayPollIntervalRef.current = null;
               if (isPaymentExecutingRef.current) return;
               isPaymentExecutingRef.current = true;
               setYeahPayStatus("SUCCESS");
@@ -3054,30 +3106,19 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
               }, 1200);
             } else if (queryData.status === 105 || queryData.status === -1) {
               clearInterval(pollInterval);
-              isPaymentExecutingRef.current = false;
-              setYeahPayStatus("FAILED");
-              setYeahPayMsg(
-                queryData.msg || "Payment Failed or Cancelled on POS terminal.",
-              );
+              yeahPayPollIntervalRef.current = null;
+              handleYeahPayCancelOrFail();
             }
           } catch (e) {
             console.error("YeahPay query error:", e);
           }
         }, 2000);
       } else {
-        isPaymentExecutingRef.current = false;
-        setYeahPayStatus("FAILED");
-        setYeahPayMsg(
-          data.msg || "Failed to initiate payment on YeahPay terminal.",
-        );
+        handleYeahPayCancelOrFail();
       }
     } catch (err: any) {
       console.error("handleYeahPayPayment Error:", err);
-      isPaymentExecutingRef.current = false;
-      setYeahPayStatus("FAILED");
-      setYeahPayMsg(
-        err?.message || "Network error connecting to YeahPay gateway.",
-      );
+      handleYeahPayCancelOrFail();
     }
   };
 
@@ -5415,72 +5456,109 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
               </View>
             )}
             <Text style={styles.paymentPrompt}>Choose your payment mode</Text>
+            {paymentCancelCountdown !== null && paymentCancelCountdown > 0 && (
+              <View style={styles.paymentCancelBanner}>
+                <Ionicons name="alert-circle" size={20} color="#dc2626" />
+                <Text style={styles.paymentCancelBannerText}>
+                  Payment Cancelled. Returning to Payment Selection in {paymentCancelCountdown}{" "}
+                  {paymentCancelCountdown === 1 ? "second" : "seconds"}...
+                </Text>
+              </View>
+            )}
 
             <View style={styles.paymentOptionsRow}>
-              {/* Card Payment */}
-              <TouchableOpacity
-                style={[styles.paymentCard, styles.cardBlue]}
-                onPress={() => handlePaymodeClick("CARD")}
-                activeOpacity={0.85}
-              >
-                <View style={styles.paymentImgWrap}>
-                  <Image
-                    source={cardPaymentImg}
-                    style={styles.paymentCardImg}
-                    resizeMode="contain"
-                  />
-                </View>
-                <Text style={[styles.paymentModeLabel, { color: "#1d4ed8" }]}>
-                  Card
-                </Text>
-                {getExtraChargeForPaymode("CARD") > 0 && (
-                  <Text style={styles.extraFeeNotice}>
-                    (+${getExtraChargeForPaymode("CARD").toFixed(2)} fee)
-                  </Text>
-                )}
-              </TouchableOpacity>
+              {paymodesList
+                .filter(
+                  (pm) =>
+                    pm.kioskActive === 1 ||
+                    pm.kioskActive === true ||
+                    pm.Kiosk_Active === 1 ||
+                    pm.Kiosk_Active === true,
+                )
+                .map((pm, idx) => {
+                  const rawName = (pm.payMode || pm.description || "").trim();
+                  const upperName = rawName.toUpperCase();
+                  const upperDesc = (pm.description || "").trim().toUpperCase();
+                  const isCard =
+                    upperName.includes("CARD") || upperDesc.includes("CARD");
+                  const isPayNow =
+                    upperName.includes("PAYNOW") || upperDesc.includes("PAYNOW");
+                  const isCash =
+                    upperName.includes("CASH") || upperDesc.includes("CASH");
 
-              {/* PayNow Payment */}
-              <TouchableOpacity
-                style={[styles.paymentCard, styles.cardPink]}
-                onPress={() => handlePaymodeClick("PAYNOW")}
-                activeOpacity={0.85}
-              >
-                <View style={styles.paymentImgWrap}>
-                  <Image
-                    source={payNowPaymentImg}
-                    style={styles.paymentCardImg}
-                    resizeMode="contain"
-                  />
-                </View>
-                <Text style={[styles.paymentModeLabel, { color: "#be185d" }]}>
-                  PayNow
-                </Text>
-                {getExtraChargeForPaymode("PAYNOW") > 0 && (
-                  <Text style={styles.extraFeeNotice}>
-                    (+${getExtraChargeForPaymode("PAYNOW").toFixed(2)} fee)
-                  </Text>
-                )}
-              </TouchableOpacity>
+                  const methodKey = isCard
+                    ? "CARD"
+                    : isPayNow
+                      ? "PAYNOW"
+                      : isCash
+                        ? "CASH"
+                        : upperName;
 
-              {/* Cash Payment */}
-              <TouchableOpacity
-                style={[styles.paymentCard, styles.cardGreen]}
-                onPress={() => handlePaymodeClick("CASH")}
-                activeOpacity={0.85}
-              >
-                <View style={styles.paymentImgWrap}>
-                  <Text style={styles.paymentEmoji}>💵</Text>
-                </View>
-                <Text style={[styles.paymentModeLabel, { color: "#15803d" }]}>
-                  Cash
-                </Text>
-                {getExtraChargeForPaymode("CASH") > 0 && (
-                  <Text style={styles.extraFeeNotice}>
-                    (+${getExtraChargeForPaymode("CASH").toFixed(2)} fee)
-                  </Text>
-                )}
-              </TouchableOpacity>
+                  const cardStyle = isCard
+                    ? styles.cardBlue
+                    : isPayNow
+                      ? styles.cardPink
+                      : isCash
+                        ? styles.cardGreen
+                        : styles.cardBlue;
+
+                  const labelColor = isCard
+                    ? "#1d4ed8"
+                    : isPayNow
+                      ? "#be185d"
+                      : isCash
+                        ? "#15803d"
+                        : "#1d4ed8";
+
+                  const displayLabel = isCard
+                    ? "Card"
+                    : isPayNow
+                      ? "PayNow"
+                      : isCash
+                        ? "Cash"
+                        : pm.description || pm.payMode || rawName;
+
+                  const extraCharge = getExtraChargeForPaymode(methodKey);
+
+                  return (
+                    <TouchableOpacity
+                      key={pm.Position ?? pm.payMode ?? idx}
+                      style={[styles.paymentCard, cardStyle]}
+                      onPress={() => handlePaymodeClick(methodKey)}
+                      activeOpacity={0.85}
+                    >
+                      <View style={styles.paymentImgWrap}>
+                        {isCard ? (
+                          <Image
+                            source={cardPaymentImg}
+                            style={styles.paymentCardImg}
+                            resizeMode="contain"
+                          />
+                        ) : isPayNow ? (
+                          <Image
+                            source={payNowPaymentImg}
+                            style={styles.paymentCardImg}
+                            resizeMode="contain"
+                          />
+                        ) : isCash ? (
+                          <Text style={styles.paymentEmoji}>💵</Text>
+                        ) : (
+                          <Text style={styles.paymentEmoji}>💳</Text>
+                        )}
+                      </View>
+                      <Text
+                        style={[styles.paymentModeLabel, { color: labelColor }]}
+                      >
+                        {displayLabel}
+                      </Text>
+                      {extraCharge > 0 && (
+                        <Text style={styles.extraFeeNotice}>
+                          (+${extraCharge.toFixed(2)} fee)
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
             </View>
           </ScrollView>
         </View>
@@ -5660,13 +5738,7 @@ export default function OrderingScreen({ onOrderCompleted, onLogout }: Props) {
             {/* Cancel Button */}
             <TouchableOpacity
               style={styles.yeahPayCancelBtn}
-              onPress={async () => {
-                isPaymentExecutingRef.current = false;
-                try {
-                  await fetch(`${API}/yeahpay/cancel`, { method: "POST" });
-                } catch {}
-                setShowYeahPayModal(false);
-              }}
+              onPress={handleYeahPayCancelOrFail}
               activeOpacity={0.8}
             >
               <Text style={styles.yeahPayCancelText}>
@@ -8127,6 +8199,25 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     color: "#0f172a",
     marginTop: 2,
+  },
+  paymentCancelBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#fef2f2",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginBottom: 16,
+  },
+  paymentCancelBannerText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#dc2626",
+    textAlign: "center",
   },
   yeahPayStatusMsg: {
     fontSize: 14,
