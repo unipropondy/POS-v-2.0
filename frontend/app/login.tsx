@@ -7,6 +7,7 @@ import {
   Animated,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -452,40 +453,6 @@ export default function LoginScreen() {
                   </View>
                 )}
 
-                {/* Concurrent Device Limit / Take Over Card */}
-                {lockInfo && (
-                  <View style={styles.lockCard}>
-                    <View style={styles.lockHeader}>
-                      <Ionicons name="phone-portrait-outline" size={17} color="#B45309" />
-                      <Text style={styles.lockTitle}>
-                        Device Limit Reached ({lockInfo.allowedLogins} max)
-                      </Text>
-                    </View>
-                    <Text style={styles.lockMessage}>{lockInfo.message}</Text>
-                    {lockInfo.activeDevices.length > 0 && (
-                      <View style={styles.lockDeviceList}>
-                        {lockInfo.activeDevices.map((dev, idx) => (
-                          <Text key={dev.sessionId || idx} style={styles.lockDeviceItem}>
-                            • {dev.deviceName || "POS Device"}
-                            {dev.lastActiveSecondsAgo !== undefined
-                              ? ` (active ${dev.lastActiveSecondsAgo < 60 ? `${dev.lastActiveSecondsAgo}s` : `${Math.floor(dev.lastActiveSecondsAgo / 60)}m`} ago)`
-                              : ""}
-                          </Text>
-                        ))}
-                      </View>
-                    )}
-                    <TouchableOpacity
-                      style={[styles.takeOverBtn, loading && { opacity: 0.7 }]}
-                      onPress={() => handleLogin(true)}
-                      disabled={loading}
-                      activeOpacity={0.85}
-                    >
-                      <Ionicons name="swap-horizontal-outline" size={16} color="#FFFFFF" />
-                      <Text style={styles.takeOverBtnText}>Take Over & Sign In Here</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
                 {/* 1. Company Code (Orange Border) */}
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>COMPANY CODE</Text>
@@ -648,6 +615,165 @@ export default function LoginScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      {/* Separate Device Limit Notification Alert Modal */}
+      <Modal
+        visible={!!lockInfo}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLockInfo(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 420,
+              backgroundColor: "#FFFFFF",
+              borderRadius: 20,
+              padding: 22,
+              borderWidth: 1,
+              borderColor: "#FDE68A",
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 10 },
+              shadowOpacity: 0.2,
+              shadowRadius: 24,
+              elevation: 12,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 12,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 12,
+                    backgroundColor: "#FEF3C7",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  }}
+                >
+                  <Ionicons name="phone-portrait-outline" size={20} color="#B45309" />
+                </View>
+                <Text
+                  style={{
+                    fontFamily: Fonts.bold,
+                    fontSize: 16,
+                    color: "#92400E",
+                    flex: 1,
+                  }}
+                >
+                  Device Limit Reached ({lockInfo?.allowedLogins ?? 1} max)
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setLockInfo(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 15,
+                  backgroundColor: "#F3F4F6",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <Ionicons name="close" size={18} color="#4B5563" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.lockMessage}>{lockInfo?.message}</Text>
+
+            {!!lockInfo?.activeDevices?.length && (
+              <View
+                style={[
+                  styles.lockDeviceList,
+                  {
+                    backgroundColor: "#FFFBEB",
+                    borderRadius: 10,
+                    padding: 10,
+                    borderWidth: 1,
+                    borderColor: "#FDE68A",
+                    marginTop: 4,
+                    marginBottom: 14,
+                  },
+                ]}
+              >
+                {lockInfo.activeDevices.map((dev, idx) => (
+                  <Text key={dev.sessionId || idx} style={styles.lockDeviceItem}>
+                    • {dev.deviceName || "POS Device"}
+                    {dev.lastActiveSecondsAgo !== undefined
+                      ? ` (active ${dev.lastActiveSecondsAgo < 60 ? `${dev.lastActiveSecondsAgo}s` : `${Math.floor(dev.lastActiveSecondsAgo / 60)}m`} ago)`
+                      : ""}
+                  </Text>
+                ))}
+              </View>
+            )}
+
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  height: 44,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: "#E5E7EB",
+                  backgroundColor: "#F9FAFB",
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+                onPress={() => setLockInfo(null)}
+                disabled={loading}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={{
+                    fontFamily: Fonts.bold,
+                    fontSize: 13,
+                    color: "#4B5563",
+                  }}
+                >
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.takeOverBtn,
+                  { flex: 1.7, height: 44, marginTop: 0, borderRadius: 12 },
+                  loading && { opacity: 0.7 },
+                ]}
+                onPress={() => handleLogin(true)}
+                disabled={loading}
+                activeOpacity={0.85}
+              >
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <>
+                    <Ionicons name="swap-horizontal-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.takeOverBtnText}>Take Over & Sign In Here</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
