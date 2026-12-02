@@ -1328,7 +1328,9 @@ export default function PaymentScreen() {
     const _methodNorm      = pmNormalize(method);
     const isYeahPayPayNow  = _methodNorm === "YEAHPAY PAYNOW";
     const isYeahPayCardMode = _methodNorm === "YEAHPAY CARD";
-    const isYeahPay        = isYeahPayPayNow || isYeahPayCardMode;
+    const isYeahPayWeChat  = _methodNorm === "YEAHPAY WECHAT" || _methodNorm === "YEAHPAY WECHAT PAY";
+    const isYeahPayAlipay  = _methodNorm === "YEAHPAY ALIPAY";
+    const isYeahPay        = isYeahPayPayNow || isYeahPayCardMode || isYeahPayWeChat || isYeahPayAlipay;
 
     // ✅ YEAHPAY - Direct terminal call (ONLY for "Yeahpay Paynow" / "Yeahpay Card")
     if (isYeahPay && total > 0 && cacheKey) {
@@ -1351,7 +1353,13 @@ export default function PaymentScreen() {
         return;
       }
 
-      const endpoint = isYeahPayCardMode ? '/api/yeahpay/card-payment' : '/api/yeahpay/paynow-payment';
+      const endpoint = isYeahPayCardMode
+        ? '/api/yeahpay/card-payment'
+        : isYeahPayWeChat
+          ? '/api/yeahpay/wechat-payment'
+          : isYeahPayAlipay
+            ? '/api/yeahpay/alipay-payment'
+            : '/api/yeahpay/paynow-payment';
       
       const fetchPromise = (async () => {
         try {
@@ -1731,12 +1739,17 @@ export default function PaymentScreen() {
           }
           // YeahPay: terminal was already called directly, mark as pre-processed
           const _mNorm = method.trim().toUpperCase();
-          const _isYeahPayFinal = _mNorm === "YEAHPAY PAYNOW" || _mNorm === "YEAHPAY CARD";
+          const _isYeahPayFinal =
+            _mNorm === "YEAHPAY PAYNOW" ||
+            _mNorm === "YEAHPAY CARD" ||
+            _mNorm === "YEAHPAY WECHAT" ||
+            _mNorm === "YEAHPAY WECHAT PAY" ||
+            _mNorm === "YEAHPAY ALIPAY";
           finalPayments.push({
             payModeId,
             payMode: method,
             amount: total,
-            referenceNo: "",
+            referenceNo: (ongoingPayments[cacheKey] as any)?.referenceNo || "",
             isTerminalAlreadyProcessed: _isYeahPayFinal,
           });
           finalTotalAmount = total + totalFocAmount;
@@ -2908,7 +2921,9 @@ export default function PaymentScreen() {
                     ) : (
                       <View style={styles.methodsGrid}>
                         {paymentMethods.map((m) => {
-                          const isYeahPay = m.yeahPayEnabled === true;
+                          const isYeahPay =
+                            m.yeahPayEnabled === true ||
+                            m.payMode.trim().toUpperCase().startsWith("YEAHPAY");
                           const isSelected = method === m.payMode;
 
                           return (

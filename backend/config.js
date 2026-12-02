@@ -9,6 +9,8 @@ module.exports = {
     
     syncApiUrl: process.env.YEAHPAY_SYNC_URL || 'https://business.yeahpay.sg/acceptance/acceptance-mis-pos/sync',
     asyncApiUrl: process.env.YEAHPAY_ASYNC_URL || 'https://business.yeahpay.sg/acceptance/acceptance-mis-pos/async',
+    wechatQrAction: process.env.YEAHPAY_WECHAT_ACTION || 'TRADE.QRCODE.WXZF',
+    alipayQrAction: process.env.YEAHPAY_ALIPAY_ACTION || 'TRADE.QRCODE.ZFBZF',
     
     // ✅ Public Key - Same as demo
     serverPublicKeyPem: `-----BEGIN PUBLIC KEY-----

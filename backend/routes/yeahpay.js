@@ -8,10 +8,15 @@ const { poolPromise, sql } = require('../config/db');
 const FIXED_APP_ID = process.env.APP_ID || 'bin38m42efz4ta6f';
 
 // Helper to resolve deviceSn & salt from DB if not passed
-async function resolveTerminalConfig(isCard) {
+async function resolveTerminalConfig(modeOrIsCard) {
     try {
         const pool = await poolPromise;
-        const targetDesc = isCard ? '%CARD%' : '%PAYNOW%';
+        let targetDesc = '%PAYNOW%';
+        if (typeof modeOrIsCard === 'string') {
+            targetDesc = modeOrIsCard;
+        } else if (modeOrIsCard === true) {
+            targetDesc = '%CARD%';
+        }
         const result = await pool.request()
             .input('pattern', sql.VarChar(50), targetDesc)
             .query(`
@@ -75,13 +80,16 @@ function broadcastTerminalStatus(io, tableId, amount, isCard, result, isSplit, s
     }
 
     console.log(`🔌 [Server] Broadcasting terminal sync for Table ${targetTableId} → Status: ${status}`);
+    const resolvedMethod = typeof isCard === 'string'
+        ? isCard
+        : (isCard ? 'YEAHPAY CARD' : 'YEAHPAY PAYNOW');
     io.emit("terminal_payment_sync", {
         tableId: targetTableId,
         session: {
             tableId: targetTableId,
             status,
             message,
-            method: isCard ? 'YEAHPAY CARD' : 'YEAHPAY PAYNOW',
+            method: resolvedMethod,
             total: parseFloat(amount) || 0,
             isSplit: !!isSplit,
             splitRowId
@@ -216,9 +224,88 @@ router.post('/pay', async (req, res) => {
     }
 });
 
-// Generic Kiosk /query endpoint
+// YeahPay WeChat Pay Payment (WXZF)
+router.post('/wechat-payment', async (req, res) => {
+    try {
+        let { amount, deviceSn, salt, tableId, isSplit, splitRowId, bizOrderId } = req.body;
+        if (!deviceSn || !salt) {
+            const config = await resolveTerminalConfig('%WECHAT%');
+            deviceSn = deviceSn || config.deviceSn;
+            salt = salt || config.salt;
+        }
+        if (!deviceSn) {
+            return res.status(400).json({ success: false, code: -1, msg: 'DeviceSN is not configured in Paymode table' });
+        }
+        const result = await yeahpayService.processWeChatPayment({
+            amount,
+            deviceSn,
+            salt,
+            appId: FIXED_APP_ID,
+            bizOrderId
+        });
+        broadcastTerminalStatus(req.io, tableId, amount, 'YEAHPAY WECHAT PAY', result, isSplit, splitRowId);
+        res.json(result);
+    } catch (error) {
+        const failResult = { success: false, code: -1, msg: error.message };
+        broadcastTerminalStatus(req.io, req.body.tableId, req.body.amount, 'YEAHPAY WECHAT PAY', failResult, req.body.isSplit, req.body.splitRowId);
+        res.status(500).json(failResult);
+    }
+});
+
+// YeahPay Alipay Payment (ZFBZF)
+router.post('/alipay-payment', async (req, res) => {
+    try {
+        let { amount, deviceSn, salt, tableId, isSplit, splitRowId, bizOrderId } = req.body;
+        if (!deviceSn || !salt) {
+            const config = await resolveTerminalConfig('%ALIPAY%');
+            deviceSn = deviceSn || config.deviceSn;
+            salt = salt || config.salt;
+        }
+        if (!deviceSn) {
+            return res.status(400).json({ success: false, code: -1, msg: 'DeviceSN is not configured in Paymode table' });
+        }
+        const result = await yeahpayService.processAlipayPayment({
+            amount,
+            deviceSn,
+            salt,
+            appId: FIXED_APP_ID,
+            bizOrderId
+        });
+        broadcastTerminalStatus(req.io, tableId, amount, 'YEAHPAY ALIPAY', result, isSplit, splitRowId);
+        res.json(result);
+    } catch (error) {
+        const failResult = { success: false, code: -1, msg: error.message };
+        broadcastTerminalStatus(req.io, req.body.tableId, req.body.amount, 'YEAHPAY ALIPAY', failResult, req.body.isSplit, req.body.splitRowId);
+        res.status(500).json(failResult);
+    }
+});
+
+// Order Inquiry (TRADE.QUERY.ORDER)
 router.post('/query', async (req, res) => {
-    res.json({ success: true, status: 104, msg: "Payment verified" });
+    try {
+        let { bizOrderId, bizRefundId, deviceSn, salt } = req.body;
+        if (!bizOrderId) {
+            return res.status(400).json({ success: false, code: -1, msg: 'bizOrderId is required for order inquiry' });
+        }
+        if (!deviceSn || !salt) {
+            const config = await resolveTerminalConfig(false);
+            deviceSn = deviceSn || config.deviceSn;
+            salt = salt || config.salt;
+        }
+        if (!deviceSn) {
+            return res.status(400).json({ success: false, code: -1, msg: 'DeviceSN is not configured in Paymode table' });
+        }
+        const result = await yeahpayService.queryOrder({
+            bizOrderId,
+            bizRefundId: bizRefundId || '',
+            deviceSn,
+            salt,
+            appId: FIXED_APP_ID
+        });
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ success: false, code: -1, msg: error.message });
+    }
 });
 
 // Generic Kiosk /cancel endpoint
