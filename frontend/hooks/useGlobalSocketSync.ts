@@ -125,6 +125,13 @@ export function useGlobalSocketSync() {
       if (!isCustomer) {
         UniversalPrinter.processPendingPrintJobs();
       }
+
+      // Join personal auth session room for instant device takeover notifications
+      const authState = useAuthStore.getState();
+      if (authState.isLoggedIn && authState.sessionId) {
+        socket.emit("join_session", { sessionId: authState.sessionId });
+        authState.ensureHeartbeat();
+      }
     };
 
     // 🔄 BACKGROUND SAFETY SYNC: Poll every 60 seconds as a fallback.
@@ -561,6 +568,29 @@ export function useGlobalSocketSync() {
       useActiveOrdersStore.getState().fetchActiveKitchenOrders();
     };
 
+    const handleSessionRevoked = (payload?: { sessionId?: string; message?: string }) => {
+      const authState = useAuthStore.getState();
+      if (!authState.isLoggedIn || !authState.sessionId) return;
+      if (payload?.sessionId && String(payload.sessionId).trim() !== String(authState.sessionId).trim()) {
+        return;
+      }
+      const msg = payload?.message || "Your account was signed in on another device.";
+      console.warn("🔒 [Auth] Session revoked via socket:", msg);
+      authState.logout(msg);
+      if (Platform.OS !== "web") {
+        Alert.alert("Signed Out", msg);
+      }
+    };
+
+    // Ensure session room & heartbeat are initialized even after browser reload
+    const currentAuth = useAuthStore.getState();
+    if (currentAuth.isLoggedIn && currentAuth.sessionId) {
+      currentAuth.ensureHeartbeat();
+      if (socket.connected) {
+        socket.emit("join_session", { sessionId: currentAuth.sessionId });
+      }
+    }
+
     socket.on("connect", handleConnect);
     socket.on("connect_error", handleConnectError);
     socket.on("new_order", handleNewOrder);
@@ -576,6 +606,7 @@ export function useGlobalSocketSync() {
     socket.on("print_jobs_available", handlePrintJobsAvailable);
     socket.on("terminal_payment_sync", handleTerminalPaymentSync);
     socket.on("terminal_split_rows_sync", handleTerminalSplitRowsSync);
+    socket.on("session_revoked", handleSessionRevoked);
 
     return () => {
       clearInterval(keepAliveInterval);
@@ -596,6 +627,7 @@ export function useGlobalSocketSync() {
       socket.off("print_jobs_available", handlePrintJobsAvailable);
       socket.off("terminal_payment_sync", handleTerminalPaymentSync);
       socket.off("terminal_split_rows_sync", handleTerminalSplitRowsSync);
+      socket.off("session_revoked", handleSessionRevoked);
     };
   }, []);
 

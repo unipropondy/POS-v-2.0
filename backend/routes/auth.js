@@ -8,7 +8,19 @@ const {
   getPoolForDatabase,
 } = require("../config/db");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const { createMailTransporter } = require("../utils/mailTransporter");
+const {
+  SESSION_TIMEOUT_SECONDS,
+  isValidGuid,
+  parseAllowedLogins,
+  markSessionValid,
+  markSessionRevoked,
+  isLocallyRevoked,
+  emitSessionRevoked,
+  logAuthAudit,
+} = require("../utils/sessionManager");
+const { authenticateToken } = require("../middleware/auth");
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   throw new Error("FATAL: JWT_SECRET environment variable is not set!");
@@ -415,10 +427,17 @@ router.post("/login", async (req, res) => {
       userName: rawUserName,
       username: rawAltUsername,
       password: rawPassword,
+      deviceId: rawDeviceId,
+      deviceName: rawDeviceName,
+      sessionId: clientSessionId,
+      forceTakeover,
     } = req.body;
     let companyCode = (rawCompanyCode || "").trim();
     const userName = (rawUserName || rawAltUsername || "").trim();
     const password = (rawPassword || "").trim();
+    const cleanDeviceId = rawDeviceId ? String(rawDeviceId).trim().slice(0, 120) : null;
+    const cleanDeviceName = rawDeviceName ? String(rawDeviceName).trim().slice(0, 150) : "POS Device";
+    const isForceTakeover = forceTakeover === true || forceTakeover === "true" || forceTakeover === 1;
 
     // 1. If company code is omitted (e.g. from Kiosk customer login), fallback to default database or lookup
     if (!companyCode) {
@@ -476,7 +495,7 @@ router.post("/login", async (req, res) => {
         SELECT 
           u.UserId, u.UserCode, u.UserName, u.UserPassword, u.FullName,
           u.FirstName, u.LastName, u.IsDisabled, u.UserGroupid,
-          u.FromDate, u.ToDate,
+          u.FromDate, u.ToDate, u.AllowedLogins,
           g.UserGroupCode AS RoleCode, g.UserGroupName AS RoleName,
           g.isActive AS IsGroupActive
         FROM [dbo].[UserMaster] u
@@ -692,6 +711,139 @@ router.post("/login", async (req, res) => {
       }
     }
 
+    const finalUserId = String(user.UserId).trim();
+    const roleCode = (user.RoleCode || "CASHIER").toUpperCase().trim();
+    const { isUnlimited, limit } = parseAllowedLogins(user.AllowedLogins);
+    const clientIp = String(req.headers["x-forwarded-for"] || req.ip || "")
+      .split(",")[0]
+      .trim()
+      .slice(0, 100);
+    const io = req.app.get("io");
+    const newSessionId = crypto.randomUUID();
+
+    // ✅ CHECK ALLOWED LOGINS / CONCURRENT DEVICE LIMIT (NULL = Unlimited, 0/>=999 = Unlimited, >=1 = Max Devices)
+    try {
+      // Purge stale sessions (> 300s without heartbeat) using SARGable DATEADD so IX_UserSessions_UserId_Heartbeat seeks directly
+      await pool
+        .request()
+        .input("UserId", sql.VarChar(100), finalUserId)
+        .input("TimeoutSec", sql.Int, SESSION_TIMEOUT_SECONDS)
+        .query(`
+          DELETE FROM [dbo].[UserSessions]
+          WHERE UserId = @UserId AND LastHeartbeat < DATEADD(SECOND, -@TimeoutSec, GETDATE())
+        `);
+
+      const sessionsResult = await pool
+        .request()
+        .input("UserId", sql.VarChar(100), finalUserId)
+        .input("TimeoutSec", sql.Int, SESSION_TIMEOUT_SECONDS)
+        .query(`
+          SELECT SessionId, DeviceId, DeviceName, IpAddress, CreatedAt, LastHeartbeat,
+                 DATEDIFF(SECOND, LastHeartbeat, GETDATE()) AS AgeSec
+          FROM [dbo].[UserSessions] WITH (NOLOCK)
+          WHERE UserId = @UserId AND LastHeartbeat >= DATEADD(SECOND, -@TimeoutSec, GETDATE())
+          ORDER BY LastHeartbeat ASC
+        `);
+
+      const activeSessions = sessionsResult.recordset || [];
+      const cleanClientSession = clientSessionId ? String(clientSessionId).trim() : null;
+
+      const sameDeviceSessions = activeSessions.filter(
+        (s) =>
+          (cleanDeviceId && s.DeviceId && String(s.DeviceId).trim() === cleanDeviceId) ||
+          (cleanClientSession && String(s.SessionId).trim() === cleanClientSession)
+      );
+      const otherDeviceSessions = activeSessions.filter(
+        (s) => !sameDeviceSessions.some((same) => same.SessionId === s.SessionId)
+      );
+
+      if (!isUnlimited && otherDeviceSessions.length >= limit) {
+        if (!isForceTakeover) {
+          const oldestSec = Math.max(...otherDeviceSessions.map((s) => s.AgeSec || 0), 0);
+          const remainingMinutes = Math.min(
+            5,
+            Math.max(1, Math.ceil((SESSION_TIMEOUT_SECONDS - oldestSec) / 60))
+          );
+
+          console.log(
+            `[AUTH] Login blocked: User "${user.UserName}" reached limit (${otherDeviceSessions.length}/${limit} devices) in DB "${targetDb}".`
+          );
+          return res.status(409).json({
+            success: false,
+            isLocked: true,
+            canTakeover: true,
+            allowedLogins: limit,
+            activeCount: otherDeviceSessions.length,
+            remainingMinutes,
+            activeDevices: otherDeviceSessions.map((s) => ({
+              sessionId: s.SessionId,
+              deviceName: s.DeviceName || "POS Device",
+              ipAddress: s.IpAddress || "",
+              lastActiveSecondsAgo: s.AgeSec || 0,
+            })),
+            message: `User '${user.UserName}' is already signed in on ${otherDeviceSessions.length} device${otherDeviceSessions.length > 1 ? "s" : ""} (limit: ${limit}). Log out from another device or click Take Over to continue here.`,
+          });
+        }
+
+        // Force Takeover requested: kick the oldest session(s) exceeding the allowed limit
+        const slotsToFree = otherDeviceSessions.length - limit + 1;
+        const sessionsToKick = otherDeviceSessions.slice(0, slotsToFree);
+        for (const oldSess of sessionsToKick) {
+          await pool
+            .request()
+            .input("SessionId", sql.VarChar(100), String(oldSess.SessionId))
+            .query(`DELETE FROM [dbo].[UserSessions] WHERE SessionId = @SessionId`);
+          markSessionRevoked(targetDb, oldSess.SessionId);
+          emitSessionRevoked(
+            io,
+            oldSess.SessionId,
+            `Signed out because '${user.UserName}' took over on ${cleanDeviceName}.`
+          );
+          logAuthAudit(pool, {
+            eventType: "TAKEOVER",
+            userId: finalUserId,
+            userName: user.UserName,
+            sessionId: newSessionId,
+            deviceId: cleanDeviceId,
+            deviceName: cleanDeviceName,
+            targetSessionId: oldSess.SessionId,
+            targetDeviceName: oldSess.DeviceName || "POS Device",
+            ipAddress: clientIp,
+            details: `Takeover kicked ${oldSess.DeviceName || "POS Device"} (${oldSess.IpAddress || "unknown IP"})`,
+          });
+        }
+        console.log(
+          `[AUTH] Force takeover for "${user.UserName}" on ${cleanDeviceName}: revoked ${sessionsToKick.length} older session(s).`
+        );
+      }
+
+      // Clean up any previous session row belonging to this exact same deviceId so 1 device = 1 slot
+      for (const sameSess of sameDeviceSessions) {
+        await pool
+          .request()
+          .input("SessionId", sql.VarChar(100), String(sameSess.SessionId))
+          .query(`DELETE FROM [dbo].[UserSessions] WHERE SessionId = @SessionId`);
+        markSessionRevoked(targetDb, sameSess.SessionId);
+      }
+
+      // Insert the newly active session
+      await pool
+        .request()
+        .input("SessionId", sql.VarChar(100), newSessionId)
+        .input("UserId", sql.VarChar(100), finalUserId)
+        .input("UserName", sql.NVarChar(100), user.UserName)
+        .input("DeviceId", sql.VarChar(120), cleanDeviceId)
+        .input("DeviceName", sql.NVarChar(150), cleanDeviceName)
+        .input("IpAddress", sql.VarChar(100), clientIp)
+        .query(`
+          INSERT INTO [dbo].[UserSessions] (SessionId, UserId, UserName, DeviceId, DeviceName, IpAddress, CreatedAt, LastHeartbeat)
+          VALUES (@SessionId, @UserId, @UserName, @DeviceId, @DeviceName, @IpAddress, GETDATE(), GETDATE())
+        `);
+      markSessionValid(targetDb, newSessionId);
+    } catch (sessErr) {
+      console.warn("[AUTH] UserSessions check warning:", sessErr.message);
+    }
+
     // Update Last Login
     await pool
       .request()
@@ -700,22 +852,24 @@ router.post("/login", async (req, res) => {
         "UPDATE [dbo].[UserMaster] SET LastLogInDate = GETDATE() WHERE UserId = @UserId",
       );
 
-    const finalUserId = String(user.UserId).trim();
-    const roleCode = (user.RoleCode || "CASHIER").toUpperCase().trim();
-
-    // 1. Generate Security Token (JWT) with authenticated company and database context
+    // 1. Generate Security Token (JWT) with authenticated company, database, and session context
     const token = jwt.sign(
       {
         userId: finalUserId,
+        userName: user.UserName,
         role: roleCode,
         companyCode: branchMapping.branchCode,
         databaseName: targetDb,
+        sessionId: newSessionId,
+        deviceId: cleanDeviceId,
       },
       JWT_SECRET,
       { expiresIn: "24h" },
     );
 
-    console.log(`✅ Login Success: ${user.FullName} | Role: ${roleCode} | Company: ${branchMapping.branchCode} (DB: ${targetDb})`);
+    console.log(
+      `✅ Login Success: ${user.FullName} | Role: ${roleCode} | Company: ${branchMapping.branchCode} (DB: ${targetDb}) | Limit: ${isUnlimited ? "Unlimited" : limit}`
+    );
 
     // Invalidate tenant-scoped cache to guarantee fresh state
     try {
@@ -725,7 +879,7 @@ router.post("/login", async (req, res) => {
       invalidateCache(targetDb);
       invalidateOrgCache(targetDb);
       if (menuRoutes && typeof menuRoutes.clearMenuCache === "function") {
-        menuRoutes.clearMenuCache(req.app.get("io"), targetDb);
+        menuRoutes.clearMenuCache(io, targetDb);
       }
     } catch (e) {}
 
@@ -733,6 +887,8 @@ router.post("/login", async (req, res) => {
     return res.json({
       success: true,
       token,
+      sessionId: newSessionId,
+      allowedLogins: isUnlimited ? null : limit,
       user: {
         userId: finalUserId,
         id: finalUserId,
@@ -751,6 +907,213 @@ router.post("/login", async (req, res) => {
   } catch (err) {
     console.error("LOGIN ERROR:", err);
     res.status(500).json({ success: false, message: "Server error." });
+  }
+});
+
+/* ================= AUTH - SESSION HEARTBEAT (EVERY 45s) ================= */
+router.post("/heartbeat", async (req, res) => {
+  try {
+    const pool = req.pool || (await poolPromise);
+    const targetDb = req.databaseName || "";
+    if (!pool || !pool.connected) {
+      return res.status(503).json({ success: false, message: "Database connection unavailable." });
+    }
+
+    const userId = String(req.body?.userId || req.user?.userId || "").trim();
+    const sessionId = String(req.body?.sessionId || req.user?.sessionId || "").trim();
+    if (!userId || !sessionId) {
+      return res.status(400).json({ success: false, message: "Missing userId or sessionId." });
+    }
+
+    if (isLocallyRevoked(targetDb, sessionId)) {
+      return res.status(401).json({
+        success: false,
+        sessionRevoked: true,
+        message: "Your session was ended or taken over by another device.",
+      });
+    }
+
+    const sessRes = await pool
+      .request()
+      .input("UserId", sql.VarChar(100), userId)
+      .input("SessionId", sql.VarChar(100), sessionId)
+      .query(`
+        UPDATE [dbo].[UserSessions]
+        SET LastHeartbeat = GETDATE()
+        WHERE UserId = @UserId AND SessionId = @SessionId;
+        SELECT @@ROWCOUNT AS rowsAffected;
+      `);
+
+    const rowsAffected = sessRes.recordset[0]?.rowsAffected || 0;
+    if (rowsAffected === 0) {
+      // SARGable PK lookup on UserMaster when userId is a valid GUID
+      const userReq = pool.request().input("UserIdStr", sql.VarChar(100), userId);
+      const userWhere = isValidGuid(userId)
+        ? (() => {
+            userReq.input("UserGuid", sql.UniqueIdentifier, userId);
+            return "UserId = @UserGuid";
+          })()
+        : "CAST(UserId AS VARCHAR(100)) = @UserIdStr";
+
+      const userRes = await userReq.query(`
+        SELECT TOP 1 AllowedLogins
+        FROM [dbo].[UserMaster] WITH (NOLOCK)
+        WHERE ${userWhere}
+      `);
+      const { isUnlimited } = parseAllowedLogins(userRes.recordset[0]?.AllowedLogins);
+      if (!isUnlimited) {
+        markSessionRevoked(targetDb, sessionId);
+        return res.status(401).json({
+          success: false,
+          sessionRevoked: true,
+          message: "Your session was ended or taken over by another device.",
+        });
+      }
+      // Unlimited account: keep session alive without kicking sleeping tablets
+      return res.json({ success: true, timestamp: new Date().toISOString() });
+    }
+
+    markSessionValid(targetDb, sessionId);
+    return res.json({ success: true, timestamp: new Date().toISOString() });
+  } catch (err) {
+    console.error("[AUTH] Heartbeat error:", err.message);
+    return res.status(500).json({ success: false, message: "Heartbeat failed." });
+  }
+});
+
+/* ================= AUTH - LOGOUT ================= */
+router.post("/logout", async (req, res) => {
+  try {
+    const pool = req.pool || (await poolPromise);
+    const targetDb = req.databaseName || "";
+    const userId = String(req.body?.userId || req.user?.userId || "").trim();
+    const sessionId = String(req.body?.sessionId || req.user?.sessionId || "").trim();
+
+    if (pool && pool.connected && userId && sessionId) {
+      await pool
+        .request()
+        .input("UserId", userId)
+        .input("SessionId", sessionId)
+        .query(`DELETE FROM [dbo].[UserSessions] WHERE UserId = @UserId AND SessionId = @SessionId`);
+      markSessionRevoked(targetDb, sessionId);
+    }
+
+    return res.json({ success: true, message: "Logged out successfully." });
+  } catch (err) {
+    console.error("[AUTH] Logout error:", err.message);
+    return res.status(500).json({ success: false, message: "Logout failed." });
+  }
+});
+
+/* ================= AUTH - FORCE UNLOCK (ADMIN / MANAGER) ================= */
+router.post("/force-unlock", async (req, res) => {
+  try {
+    const pool = req.pool || (await poolPromise);
+    const targetDb = req.databaseName || "";
+    if (!pool || !pool.connected) {
+      return res.status(503).json({ success: false, message: "Database connection unavailable." });
+    }
+
+    const { userName, userId } = req.body;
+    if (!userName && !userId) {
+      return res.status(400).json({ success: false, message: "Provide userName or userId to unlock." });
+    }
+
+    const reqObj = pool.request();
+    let existingSessions = [];
+    if (userId) {
+      reqObj.input("UserId", String(userId).trim());
+      const resSess = await reqObj.query(`
+        SELECT SessionId FROM [dbo].[UserSessions] WHERE UserId = @UserId;
+        DELETE FROM [dbo].[UserSessions] WHERE UserId = @UserId;
+      `);
+      existingSessions = resSess.recordset || [];
+    } else {
+      reqObj.input("UserName", String(userName).trim());
+      const resSess = await reqObj.query(`
+        SELECT SessionId FROM [dbo].[UserSessions]
+        WHERE UserId IN (SELECT CAST(UserId AS VARCHAR(100)) FROM [dbo].[UserMaster] WHERE UserCode = @UserName OR UserName = @UserName);
+        DELETE FROM [dbo].[UserSessions]
+        WHERE UserId IN (SELECT CAST(UserId AS VARCHAR(100)) FROM [dbo].[UserMaster] WHERE UserCode = @UserName OR UserName = @UserName);
+      `);
+      existingSessions = resSess.recordset || [];
+    }
+
+    const io = req.app.get("io");
+    const actorIp = String(req.headers["x-forwarded-for"] || req.ip || "").split(",")[0].trim().slice(0, 100);
+    for (const s of existingSessions) {
+      markSessionRevoked(targetDb, s.SessionId);
+      emitSessionRevoked(io, s.SessionId, "Your session was unlocked by an administrator.");
+    }
+    if (existingSessions.length > 0) {
+      logAuthAudit(pool, {
+        eventType: "FORCE_UNLOCK",
+        userId: String(userId || userName || "").trim(),
+        userName: userName ? String(userName).trim() : null,
+        ipAddress: actorIp,
+        details: `Force-unlocked ${existingSessions.length} session(s)`,
+      });
+    }
+
+    return res.json({ success: true, unlockedSessions: existingSessions.length, message: "User sessions unlocked successfully." });
+  } catch (err) {
+    console.error("[AUTH] Force unlock error:", err.message);
+    return res.status(500).json({ success: false, message: "Force unlock failed." });
+  }
+});
+
+/* ================= AUTH - ACTIVE SESSIONS & AUDIT LOG (ADMIN / MANAGER) ================= */
+router.get("/active-sessions", authenticateToken, async (req, res) => {
+  try {
+    const role = String(req.user?.role || "").toUpperCase();
+    if (!["ADMIN", "MANAGER", "OWNER"].includes(role)) {
+      return res.status(403).json({ success: false, message: "Admin or Manager access required." });
+    }
+
+    const pool = req.pool || (await poolPromise);
+    if (!pool || !pool.connected) {
+      return res.status(503).json({ success: false, message: "Database connection unavailable." });
+    }
+
+    const activeRes = await pool
+      .request()
+      .input("TimeoutSec", sql.Int, SESSION_TIMEOUT_SECONDS)
+      .query(`
+        SELECT
+          s.SessionId,
+          s.UserId,
+          COALESCE(s.UserName, u.UserName) AS UserName,
+          u.FullName,
+          u.AllowedLogins,
+          s.DeviceId,
+          s.DeviceName,
+          s.IpAddress,
+          s.CreatedAt,
+          s.LastHeartbeat,
+          DATEDIFF(SECOND, s.LastHeartbeat, GETDATE()) AS AgeSec
+        FROM [dbo].[UserSessions] s WITH (NOLOCK)
+        LEFT JOIN [dbo].[UserMaster] u WITH (NOLOCK)
+          ON s.UserId = CAST(u.UserId AS VARCHAR(100))
+        WHERE s.LastHeartbeat >= DATEADD(SECOND, -@TimeoutSec, GETDATE())
+        ORDER BY s.LastHeartbeat DESC
+      `);
+
+    const auditRes = await pool.request().query(`
+      SELECT TOP 50
+        AuditId, EventType, UserId, UserName, DeviceName,
+        TargetDeviceName, IpAddress, Details, CreatedAt
+      FROM [dbo].[AuthSessionAudit] WITH (NOLOCK)
+      ORDER BY CreatedAt DESC
+    `);
+
+    return res.json({
+      success: true,
+      activeSessions: activeRes.recordset || [],
+      recentAudit: auditRes.recordset || [],
+    });
+  } catch (err) {
+    console.error("[AUTH] Active sessions fetch error:", err.message);
+    return res.status(500).json({ success: false, message: "Failed to load active sessions." });
   }
 });
 

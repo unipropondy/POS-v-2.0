@@ -1,5 +1,5 @@
 import { API_URL } from "@/constants/Config";
-import { useAuthStore } from "@/stores/authStore";
+import { recordApiActivity, useAuthStore } from "@/stores/authStore";
 
 // Store original fetch reference once
 const originalFetch = globalThis.fetch;
@@ -17,9 +17,15 @@ export function installNetworkInterceptor() {
   }
   (globalThis as any).__pos_network_interceptor_installed = true;
 
-  console.log("🌐 [NetworkInterceptor] Installed universal API tenant context injector");
+  console.log(
+    "🌐 [NetworkInterceptor] Installed universal API tenant context injector",
+  );
 
-  const customFetch = async function (this: any, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const customFetch = async function (
+    this: any,
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> {
     try {
       const urlString =
         typeof input === "string"
@@ -51,18 +57,26 @@ export function installNetworkInterceptor() {
           });
         } else if (init?.headers && typeof init.headers === "object") {
           Object.assign(headersMap, init.headers);
-        } else if (typeof input === "object" && !(input instanceof URL) && (input as Request).headers) {
+        } else if (
+          typeof input === "object" &&
+          !(input instanceof URL) &&
+          (input as Request).headers
+        ) {
           (input as Request).headers.forEach((val, key) => {
             headersMap[key] = val;
           });
         }
 
-        const hasAuth = Object.keys(headersMap).some(k => k.toLowerCase() === "authorization");
+        const hasAuth = Object.keys(headersMap).some(
+          (k) => k.toLowerCase() === "authorization",
+        );
         if (token && !hasAuth) {
           headersMap["Authorization"] = `Bearer ${token}`;
         }
 
-        const hasCompany = Object.keys(headersMap).some(k => k.toLowerCase() === "x-company-code");
+        const hasCompany = Object.keys(headersMap).some(
+          (k) => k.toLowerCase() === "x-company-code",
+        );
         if (companyCode && !hasCompany) {
           headersMap["X-Company-Code"] = String(companyCode).trim();
         }
@@ -72,10 +86,43 @@ export function installNetworkInterceptor() {
           headers: headersMap,
         };
 
-        return originalFetch.call(this, input as any, newInit);
+        const response = await originalFetch.call(this, input as any, newInit);
+
+        if (
+          response.ok &&
+          authState?.isLoggedIn &&
+          !urlString.includes("/auth/heartbeat") &&
+          !urlString.includes("/auth/login")
+        ) {
+          recordApiActivity();
+        }
+
+        // Immediately detect if this session was overtaken/revoked by another device
+        if (
+          response.status === 401 &&
+          authState?.isLoggedIn &&
+          !urlString.includes("/auth/login")
+        ) {
+          try {
+            const payload = await response.clone().json();
+            if (payload?.sessionRevoked) {
+              useAuthStore
+                .getState()
+                .logout(
+                  payload.message ||
+                    "Your account was signed in on another device.",
+                );
+            }
+          } catch {}
+        }
+
+        return response;
       }
     } catch (err) {
-      console.warn("⚠️ [NetworkInterceptor] Error applying tenant headers:", err);
+      console.warn(
+        "⚠️ [NetworkInterceptor] Error applying tenant headers:",
+        err,
+      );
     }
 
     return originalFetch.call(this, input as any, init);
@@ -86,4 +133,3 @@ export function installNetworkInterceptor() {
     window.fetch = customFetch;
   }
 }
-

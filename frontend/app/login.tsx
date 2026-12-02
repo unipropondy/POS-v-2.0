@@ -24,6 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { API_URL } from "@/constants/Config";
 import { Fonts } from "@/constants/Fonts";
 import { useAuthStore } from "@/stores/authStore";
+import { getDeviceDisplayName, getPersistentDeviceId } from "@/utils/deviceIdentity";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /* ================= BRANDING ASSETS ================= */
@@ -47,6 +48,8 @@ export default function LoginScreen() {
   const router = useRouter();
   const setUser = useAuthStore((s) => s.setUser);
   const setPermissions = useAuthStore((s) => s.setPermissions);
+  const sessionRevokedMessage = useAuthStore((s) => s.sessionRevokedMessage);
+  const clearSessionRevokedMessage = useAuthStore((s) => s.clearSessionRevokedMessage);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(20)).current;
@@ -69,6 +72,11 @@ export default function LoginScreen() {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [lockInfo, setLockInfo] = useState<{
+    message: string;
+    allowedLogins: number;
+    activeDevices: { sessionId: string; deviceName: string; ipAddress: string; lastActiveSecondsAgo: number }[];
+  } | null>(null);
 
   // Prevent unwanted horizontal scrollbars in browser
   useEffect(() => {
@@ -142,7 +150,13 @@ export default function LoginScreen() {
         }
       }
 
-      setError("");
+      if (sessionRevokedMessage) {
+        setError(sessionRevokedMessage);
+        clearSessionRevokedMessage();
+      } else {
+        setError("");
+      }
+      setLockInfo(null);
       setLoading(false);
 
       // Load remembered credentials
@@ -187,8 +201,9 @@ export default function LoginScreen() {
     ]).start();
   };
 
-  const handleLogin = async () => {
+  const handleLogin = async (forceTakeoverArg?: any) => {
     if (loading) return;
+    const shouldForceTakeover = forceTakeoverArg === true;
 
     if (!companyCode.trim()) {
       setError("Please enter Company Code");
@@ -204,8 +219,16 @@ export default function LoginScreen() {
 
     setLoading(true);
     setError("");
+    if (!shouldForceTakeover) {
+      setLockInfo(null);
+    }
 
     try {
+      const [deviceId, deviceName] = await Promise.all([
+        getPersistentDeviceId(),
+        Promise.resolve(getDeviceDisplayName()),
+      ]);
+
       const response = await fetch(`${API_URL}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -213,9 +236,24 @@ export default function LoginScreen() {
           companyCode: companyCode.trim(),
           userName: userName.trim(),
           password,
+          deviceId,
+          deviceName,
+          forceTakeover: shouldForceTakeover,
         }),
       });
       const data = await response.json();
+
+      if (response.status === 409 && data.isLocked) {
+        setLockInfo({
+          message:
+            data.message ||
+            "Maximum allowed devices reached. Log out from another device or take over.",
+          allowedLogins: Number(data.allowedLogins || 1),
+          activeDevices: Array.isArray(data.activeDevices) ? data.activeDevices : [],
+        });
+        shakeError();
+        return;
+      }
 
       if (data.success && data.user) {
         if (
@@ -228,7 +266,8 @@ export default function LoginScreen() {
           setLoading(false);
           return;
         }
-        setUser(data.user, data.token);
+        setLockInfo(null);
+        setUser(data.user, data.token, null, data.sessionId || null);
 
         try {
           const { useMenuStore } = require("@/stores/menuStore");
@@ -413,6 +452,40 @@ export default function LoginScreen() {
                   </View>
                 )}
 
+                {/* Concurrent Device Limit / Take Over Card */}
+                {lockInfo && (
+                  <View style={styles.lockCard}>
+                    <View style={styles.lockHeader}>
+                      <Ionicons name="phone-portrait-outline" size={17} color="#B45309" />
+                      <Text style={styles.lockTitle}>
+                        Device Limit Reached ({lockInfo.allowedLogins} max)
+                      </Text>
+                    </View>
+                    <Text style={styles.lockMessage}>{lockInfo.message}</Text>
+                    {lockInfo.activeDevices.length > 0 && (
+                      <View style={styles.lockDeviceList}>
+                        {lockInfo.activeDevices.map((dev, idx) => (
+                          <Text key={dev.sessionId || idx} style={styles.lockDeviceItem}>
+                            • {dev.deviceName || "POS Device"}
+                            {dev.lastActiveSecondsAgo !== undefined
+                              ? ` (active ${dev.lastActiveSecondsAgo < 60 ? `${dev.lastActiveSecondsAgo}s` : `${Math.floor(dev.lastActiveSecondsAgo / 60)}m`} ago)`
+                              : ""}
+                          </Text>
+                        ))}
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.takeOverBtn, loading && { opacity: 0.7 }]}
+                      onPress={() => handleLogin(true)}
+                      disabled={loading}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="swap-horizontal-outline" size={16} color="#FFFFFF" />
+                      <Text style={styles.takeOverBtnText}>Take Over & Sign In Here</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
                 {/* 1. Company Code (Orange Border) */}
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>COMPANY CODE</Text>
@@ -437,6 +510,7 @@ export default function LoginScreen() {
                       onChangeText={(t) => {
                         setCompanyCode(t);
                         setError("");
+                        setLockInfo(null);
                       }}
                       onFocus={() => setIsCompanyFocused(true)}
                       onBlur={() => setIsCompanyFocused(false)}
@@ -470,6 +544,7 @@ export default function LoginScreen() {
                       onChangeText={(t) => {
                         setUserName(t);
                         setError("");
+                        setLockInfo(null);
                       }}
                       onFocus={() => setIsUserFocused(true)}
                       onBlur={() => setIsUserFocused(false)}
@@ -503,6 +578,7 @@ export default function LoginScreen() {
                       onChangeText={(t) => {
                         setPassword(t);
                         setError("");
+                        setLockInfo(null);
                       }}
                       secureTextEntry={!showPassword}
                       onFocus={() => setIsPassFocused(true)}
@@ -1071,6 +1147,56 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: Fonts.medium,
     flex: 1,
+  },
+  lockCard: {
+    backgroundColor: "#FFFBEB",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#FCD34D",
+  },
+  lockHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 4,
+  },
+  lockTitle: {
+    color: "#92400E",
+    fontSize: 13,
+    fontFamily: Fonts.bold,
+  },
+  lockMessage: {
+    color: "#78350F",
+    fontSize: 12,
+    fontFamily: Fonts.medium,
+    lineHeight: 17,
+    marginBottom: 6,
+  },
+  lockDeviceList: {
+    marginBottom: 8,
+    paddingLeft: 4,
+  },
+  lockDeviceItem: {
+    color: "#92400E",
+    fontSize: 11.5,
+    fontFamily: Fonts.medium,
+  },
+  takeOverBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#D97706",
+    borderRadius: 9,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  takeOverBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: Fonts.bold,
   },
 
   /* Input Fields */

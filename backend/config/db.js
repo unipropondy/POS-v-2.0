@@ -63,7 +63,15 @@ async function ensureEssentialSchema(pool, targetDatabase) {
       "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[CustomerCreditTransactions]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CustomerCreditTransactions]') AND name = 'start_date') ALTER TABLE [dbo].[CustomerCreditTransactions] ADD [start_date] DATE NULL",
       "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[CustomerCreditTransactions]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[CustomerCreditTransactions]') AND name = 'CustomerType') ALTER TABLE [dbo].[CustomerCreditTransactions] ADD [CustomerType] NVARCHAR(50) NULL DEFAULT 'CREDIT'",
       "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[DateEntry]') AND type in (N'U')) BEGIN CREATE TABLE [dbo].[DateEntry]([DateEntryId] [uniqueidentifier] NOT NULL PRIMARY KEY DEFAULT NEWID(), [username] [varchar](30) NULL, [StartDate] [date] NOT NULL, [CreatedBy] [varchar](30) NULL, [CreatedDate] [datetime] DEFAULT GETDATE(), [UpdateBy] [varchar](30) NULL, [UpdateDate] [datetime] NULL) END",
-      "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[BusinessDayLog]') AND type in (N'U')) BEGIN CREATE TABLE [dbo].[BusinessDayLog]([BusinessDate] [date] NOT NULL PRIMARY KEY, [StartedAt] [datetime] NULL, [StartedBy] [nvarchar](50) NULL, [EndedAt] [datetime] NULL, [EndedBy] [nvarchar](50) NULL) END"
+      "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[BusinessDayLog]') AND type in (N'U')) BEGIN CREATE TABLE [dbo].[BusinessDayLog]([BusinessDate] [date] NOT NULL PRIMARY KEY, [StartedAt] [datetime] NULL, [StartedBy] [nvarchar](50) NULL, [EndedAt] [datetime] NULL, [EndedBy] [nvarchar](50) NULL) END",
+      "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserMaster]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[UserMaster]') AND name = 'AllowedLogins') ALTER TABLE [dbo].[UserMaster] ADD [AllowedLogins] [INT] NULL",
+      "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserMaster]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UserMaster_UserName' AND object_id = OBJECT_ID(N'[dbo].[UserMaster]')) CREATE INDEX [IX_UserMaster_UserName] ON [dbo].[UserMaster]([UserName])",
+      "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND type in (N'U')) BEGIN CREATE TABLE [dbo].[UserSessions]([SessionId] [VARCHAR](100) NOT NULL PRIMARY KEY, [UserId] [VARCHAR](100) NOT NULL, [UserName] [NVARCHAR](100) NULL, [DeviceId] [VARCHAR](120) NULL, [DeviceName] [NVARCHAR](150) NULL, [IpAddress] [VARCHAR](100) NULL, [CreatedAt] [DATETIME] NOT NULL DEFAULT (GETDATE()), [LastHeartbeat] [DATETIME] NOT NULL DEFAULT (GETDATE())); END",
+      "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND name = 'UserName') ALTER TABLE [dbo].[UserSessions] ADD [UserName] [NVARCHAR](100) NULL",
+      "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND name = 'DeviceId') ALTER TABLE [dbo].[UserSessions] ADD [DeviceId] [VARCHAR](120) NULL",
+      "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND name = 'DeviceName') ALTER TABLE [dbo].[UserSessions] ADD [DeviceName] [NVARCHAR](150) NULL",
+      "IF EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserSessions]') AND type in (N'U')) AND NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UserSessions_UserId_Heartbeat' AND object_id = OBJECT_ID(N'[dbo].[UserSessions]')) CREATE INDEX [IX_UserSessions_UserId_Heartbeat] ON [dbo].[UserSessions]([UserId], [LastHeartbeat]) INCLUDE ([DeviceId], [DeviceName], [IpAddress], [CreatedAt], [UserName])",
+      "IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[AuthSessionAudit]') AND type in (N'U')) BEGIN CREATE TABLE [dbo].[AuthSessionAudit]([AuditId] [UNIQUEIDENTIFIER] NOT NULL PRIMARY KEY DEFAULT NEWID(), [EventType] [VARCHAR](30) NOT NULL, [UserId] [VARCHAR](100) NOT NULL, [UserName] [NVARCHAR](100) NULL, [SessionId] [VARCHAR](100) NULL, [DeviceId] [VARCHAR](120) NULL, [DeviceName] [NVARCHAR](150) NULL, [TargetSessionId] [VARCHAR](100) NULL, [TargetDeviceName] [NVARCHAR](150) NULL, [IpAddress] [VARCHAR](100) NULL, [Details] [NVARCHAR](400) NULL, [CreatedAt] [DATETIME] NOT NULL DEFAULT (GETDATE())); CREATE INDEX [IX_AuthSessionAudit_CreatedAt] ON [dbo].[AuthSessionAudit]([CreatedAt] DESC); END"
     ];
     for (const stmt of stmts) {
       await pool.request().query(stmt);
@@ -264,11 +272,22 @@ function getPool(databaseName) {
   return defaultPoolInstance;
 }
 
+function getAllActivePools() {
+  const active = [];
+  for (const [dbName, entry] of pools.entries()) {
+    if (entry?.pool && entry.pool.connected) {
+      active.push({ dbName, pool: entry.pool });
+    }
+  }
+  return active;
+}
+
 module.exports = {
   sql,
   poolPromise,
   dbConfig,
   getPool,
+  getAllActivePools,
   getPoolForDatabase,
   getBranchDatabaseList,
   lookupBranchDatabase,

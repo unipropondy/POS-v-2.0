@@ -140,6 +140,13 @@ io.on("connection", (socket) => {
     console.log(`🖥️ [Server] Socket ${socket.id} joined room: ${room}`);
   });
 
+  // 🔐 AUTH SESSION ROOM JOIN: Allows instant revocation notification when another device takes over
+  socket.on("join_session", ({ sessionId }) => {
+    if (!sessionId) return;
+    const room = `session_${String(sessionId).trim()}`;
+    socket.join(room);
+  });
+
   // 🖥️ CUSTOMER DISPLAY SYNC: Route to terminal room so only the paired display receives updates
   // Falls back to global broadcast if no terminalCode (legacy/unconfigured devices)
   socket.on("customer_display_sync", (data) => {
@@ -539,10 +546,23 @@ app.get(["/app-settings", "/api/app-settings"], (req, res) =>
 
 // 🧹 JANITOR HEARTBEAT: Safe Ghost Cleanup (Every 15 minutes)
 // Strictly closes orphan orders only if the table has been vacant with 0 items for over 30 minutes
+let lastSessionJanitorRun = 0;
 setInterval(async () => {
   try {
     const pool = await poolPromise;
     if (!pool || !pool.connected) return;
+
+    // Hourly purge of abandoned UserSessions (> 24 hours inactive) across all active tenant pools
+    if (Date.now() - lastSessionJanitorRun >= 60 * 60 * 1000) {
+      lastSessionJanitorRun = Date.now();
+      const { getAllActivePools } = require("./config/db");
+      const { cleanupStaleSessions } = require("./utils/sessionManager");
+      const activePools = typeof getAllActivePools === "function" ? getAllActivePools() : [{ dbName: "DEFAULT", pool }];
+      for (const entry of activePools) {
+        if (String(entry.dbName).toUpperCase() === "UNIPRO") continue;
+        await cleanupStaleSessions(entry.pool);
+      }
+    }
     
     // Close only true stale orphan orders where table is 0 and no active items exist
     const result = await pool.request().query(`
