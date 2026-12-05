@@ -4789,10 +4789,21 @@ router.post("/complete-online-payment", async (req, res) => {
             // 🛡️ TAKEAWAY FLOW: Release Takeaway Table upon payment settlement
             await pool.request()
               .input("orderNo", sql.NVarChar(50), orderNo)
+              .input("paidAmt", sql.Decimal(18, 2), verifiedPaidAmt || 0)
+              .input("entryStatus", sql.VarChar(10), resolvedEntryStatus || null)
               .query(`
                 UPDATE RestaurantOrderCur
-                SET isOrderClosed = 1, StatusCode = 3, ModifiedOn = GETDATE()
+                SET isOrderClosed = 0,
+                    StatusCode = 2,
+                    entry_status = @entryStatus,
+                    TotalAmount = CASE WHEN @paidAmt > 0 THEN @paidAmt ELSE TotalAmount END,
+                    ModifiedOn = GETDATE()
                 WHERE OrderNumber = @orderNo;
+
+                UPDATE RestaurantOrderDetailCur
+                SET StatusCode = 2, ModifiedOn = GETDATE()
+                WHERE OrderId = (SELECT TOP 1 OrderId FROM RestaurantOrderCur WHERE OrderNumber = @orderNo)
+                  AND StatusCode <> 0;
               `);
 
             if (matchedTableId) {
