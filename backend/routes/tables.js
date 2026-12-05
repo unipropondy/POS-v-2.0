@@ -82,7 +82,7 @@ router.get("/all", async (req, res) => {
         FROM TableMaster tm
         INNER JOIN RestaurantOrderCur roc 
           ON (RTRIM(LTRIM(roc.Tableno)) = RTRIM(LTRIM(tm.TableNumber)))
-        WHERE CAST(tm.DiningSection AS VARCHAR(10)) IN ('1', '2', '3')
+        WHERE CAST(tm.DiningSection AS VARCHAR(10)) IN ('1', '2', '3', '4')
           AND (roc.isOrderClosed = 0 OR roc.isOrderClosed IS NULL)
           AND roc.StatusCode NOT IN (0, 4)
           AND EXISTS (SELECT 1 FROM RestaurantOrderDetailCur rodc WHERE rodc.OrderId = roc.OrderId AND rodc.StatusCode <> 0)
