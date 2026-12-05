@@ -4644,13 +4644,15 @@ router.post("/complete-online-payment", async (req, res) => {
         try {
           const tableLookup = await pool.request()
             .input("tid", sql.VarChar(50), cleanId || "")
+            .input("tno", sql.VarChar(50), String(tableNo || "").trim())
             .input("orderNo", sql.NVarChar(50), orderNo)
             .query(`
               SELECT TOP 1 TableId, TableNumber, DiningSection
               FROM TableMaster
-              WHERE (TableNumber = @tid OR (TRY_CAST(@tid AS UNIQUEIDENTIFIER) IS NOT NULL AND TableId = TRY_CAST(@tid AS UNIQUEIDENTIFIER)))
+              WHERE (RTRIM(LTRIM(TableNumber)) = @tid OR (TRY_CAST(@tid AS UNIQUEIDENTIFIER) IS NOT NULL AND TableId = TRY_CAST(@tid AS UNIQUEIDENTIFIER)))
+                 OR (@tno <> '' AND RTRIM(LTRIM(TableNumber)) = @tno)
                  OR CurrentOrderId = @orderNo
-                 OR TableNumber = (SELECT TOP 1 Tableno FROM RestaurantOrderCur WHERE OrderNumber = @orderNo)
+                 OR RTRIM(LTRIM(TableNumber)) = (SELECT TOP 1 RTRIM(LTRIM(Tableno)) FROM RestaurantOrderCur WHERE OrderNumber = @orderNo)
             `);
 
           const matchedTable = tableLookup.recordset[0];
