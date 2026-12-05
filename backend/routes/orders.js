@@ -4794,40 +4794,29 @@ router.post("/complete-online-payment", async (req, res) => {
               `);
 
             if (matchedTableId) {
-              const releaseRes = await pool.request()
+              await pool.request()
                 .input("tableId", sql.UniqueIdentifier, matchedTableId)
-                .input("completedOrderId", sql.NVarChar(50), orderNo)
+                .input("orderNo", sql.NVarChar(50), orderNo)
+                .input("paidAmt", sql.Decimal(18, 2), verifiedPaidAmt || 0)
+                .input("entryStatus", sql.VarChar(10), resolvedEntryStatus || null)
                 .query(`
                   UPDATE TableMaster
                   SET
-                    CurrentOrderId = NULL,
-                    TotalAmount = 0,
-                    Status = 0,
-                    entry_status = NULL,
-                    PAYMENT_STATUS = 0,
-                    StartTime = NULL,
-                    CustomerName = NULL,
-                    Pax = NULL,
-                    LockedByName = NULL,
-                    IsLocked = 0,
+                    CurrentOrderId = @orderNo,
+                    TotalAmount = CASE WHEN @paidAmt > 0 THEN @paidAmt ELSE TotalAmount END,
+                    Status = 1,
+                    entry_status = @entryStatus,
+                    PAYMENT_STATUS = 1,
+                    StartTime = ISNULL(StartTime, GETDATE()),
                     ModifiedOn = GETDATE()
-                  WHERE TableId = @tableId
-                    AND CurrentOrderId = @completedOrderId;
+                  WHERE TableId = @tableId;
 
                   DELETE FROM CartItems 
                   WHERE CartId = CAST(@tableId AS NVARCHAR(128)) 
                      OR CartId = (SELECT TOP 1 TableNumber FROM TableMaster WHERE TableId = @tableId);
                 `);
 
-              if (releaseRes.rowsAffected[0] > 0) {
-                console.log(`✅ [complete-online-payment] Takeaway Table ${matchedTableNo} released successfully (CurrentOrderId ${orderNo} -> NULL)`);
-                releasedTable = {
-                  tableId: String(matchedTableId).replace(/^\{|\}$/g, "").trim().toLowerCase(),
-                  rawTableId: matchedTableId,
-                  tableNo: matchedTableNo,
-                  section: matchedTable.DiningSection
-                };
-              }
+              console.log(`✅ [complete-online-payment] Takeaway Table ${matchedTableNo} updated with CurrentOrderId ${orderNo}`);
             }
           }
         } catch (releaseErr) {
