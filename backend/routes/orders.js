@@ -4817,6 +4817,24 @@ router.post("/complete-online-payment", async (req, res) => {
                 `);
 
               console.log(`✅ [complete-online-payment] Takeaway Table ${matchedTableNo} updated with CurrentOrderId ${orderNo}`);
+
+              if (ioInst) {
+                const cleanTid = String(matchedTableId).replace(/^\{|\}$/g, "").trim().toLowerCase();
+                ioInst.emit("table_status_updated", {
+                  tableId: cleanTid,
+                  rawTableId: matchedTableId,
+                  tableNo: matchedTableNo,
+                  section: "TAKEAWAY",
+                  status: 1,
+                  paymentStatus: 1,
+                  totalAmount: verifiedPaidAmt || 0,
+                  currentOrderId: orderNo,
+                  orderId: orderNo,
+                  entryStatus: resolvedEntryStatus || "K",
+                  startTime: new Date().toISOString(),
+                });
+                ioInst.emit("tables_updated");
+              }
             }
           }
         } catch (releaseErr) {
